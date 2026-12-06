@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils'
 const menuItems = [
     { name: 'Features', href: '#features' },
     { name: 'AI Capabilities', href: '#ai' },
-    { name: 'Graph Gallery', href: '#gallery' },
     { name: 'Pricing', href: '#pricing' },
 ]
 
@@ -28,7 +27,14 @@ export const HeroHeader = () => {
 
     return (
         <header>
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:ring-2 focus:ring-ring"
+            >
+                Skip to content
+            </a>
             <nav
+                aria-label="Primary navigation"
                 data-state={menuState && 'active'}
                 className="fixed z-20 w-full px-2">
                 <div className={cn('mx-auto mt-2 max-w-6xl px-6 transition-all duration-300 lg:px-12', isScrolled && 'bg-background/50 max-w-4xl rounded-2xl border backdrop-blur-lg lg:px-5')}>

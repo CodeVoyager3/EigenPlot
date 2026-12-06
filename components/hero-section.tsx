@@ -1,159 +1,184 @@
+'use client'
+
 import React from 'react'
 import Link from 'next/link'
-import { ArrowRight, ChevronRight, Sparkles } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import Image from 'next/image'
-import { TextEffect } from '@/components/ui/text-effect'
+import { ArrowRight, ChevronRight, LayoutDashboard, Sparkles } from 'lucide-react'
+import { TextureButton } from '@/components/ui/texture-button'
+import { NeumorphEyebrow } from '@/components/ui/neumorph-eyebrow'
+import { TextAnimate } from '@/components/ui/text-animate'
 import { AnimatedGroup } from '@/components/ui/animated-group'
+import {
+  TextureCardStyled,
+  TextureCardContent,
+} from '@/components/ui/texture-card'
+import { HeroGraphPreview } from '@/components/landing/hero-graph-preview'
 import { HeroHeader } from './header'
 
 const transitionVariants = {
-    item: {
-        hidden: {
-            opacity: 0,
-            filter: 'blur(12px)',
-            y: 12,
-        },
-        visible: {
-            opacity: 1,
-            filter: 'blur(0px)',
-            y: 0,
-            transition: {
-                type: 'spring' as const,
-                bounce: 0.3,
-                duration: 1.5,
-            },
-        },
+  item: {
+    hidden: {
+      opacity: 0,
+      filter: 'blur(8px)',
+      y: 10,
     },
+    visible: {
+      opacity: 1,
+      filter: 'blur(0px)',
+      y: 0,
+      transition: {
+        type: 'spring' as const,
+        bounce: 0.2,
+        duration: 0.85,
+      },
+    },
+  },
 }
 
 export default function HeroSection() {
-    return (
-        <>
-            <HeroHeader />
-            <main className="overflow-hidden">
-                {/* Background decorative elements preserved */}
-                <div
-                    aria-hidden
-                    className="absolute inset-0 isolate hidden opacity-65 contain-strict lg:block">
-                    <div className="absolute left-0 top-0 h-320 w-140 -translate-y-87.5 -rotate-45 rounded-full bg-[radial-gradient(68.54%_68.72%_at_55.02%_31.46%,hsla(0,0%,85%,.08)_0,hsla(0,0%,55%,.02)_50%,hsla(0,0%,45%,0)_80%)]" />
-                    <div className="absolute left-0 top-0 h-320 w-60 rounded-full bg-[radial-gradient(50%_50%_at_50%_50%,hsla(0,0%,85%,.06)_0,hsla(0,0%,45%,.02)_80%,transparent_100%)]" style={{ transform: 'translate(5%, -50%) rotate(-45deg)' }} />
+  return (
+    <>
+      <HeroHeader />
+      <main id="main-content" className="relative overflow-hidden">
+        <section aria-labelledby="hero-heading" className="relative overflow-hidden">
+          {/* Hero Background Image */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+            <Image
+              src="/background.jpg"
+              alt=""
+              fill
+              priority
+              quality={85}
+              sizes="100vw"
+              className="object-cover object-center opacity-45 dark:opacity-35"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-background/75 via-background/45 to-background" />
+          </div>
+
+          <div className="relative pt-28 md:pt-36">
+            <div className="mx-auto max-w-6xl px-6">
+              <div className="text-center">
+                <AnimatedGroup variants={transitionVariants}>
+                  <Link
+                    href="#ai"
+                    className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  >
+                    <NeumorphEyebrow className="mb-0 gap-2 px-3.5 py-1.5 text-xs sm:text-sm dark:border-border dark:bg-card dark:text-foreground dark:shadow-none">
+                      <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                      <span>Natural Language to Math Engine</span>
+                      <ArrowRight className="size-3 text-muted-foreground" aria-hidden="true" />
+                    </NeumorphEyebrow>
+                  </Link>
+                </AnimatedGroup>
+
+                <div className="mx-auto mt-6 max-w-4xl lg:mt-8">
+                  <h1 id="hero-heading" className="sr-only">
+                    Advanced Graphing Reimagined for the AI Era
+                  </h1>
+                  <TextAnimate
+                    text="Advanced Graphing Reimagined for the AI Era"
+                    type="calmInUp"
+                    aria-hidden="true"
+                    className="mt-0 px-0 py-0 text-balance text-4xl font-semibold tracking-tight text-foreground sm:text-5xl md:text-6xl xl:text-[4.5rem] leading-[1.1]"
+                  />
                 </div>
-                
-                <section>
-                    <div className="relative pt-24 md:pt-36">
-                        <div className="mx-auto max-w-7xl px-6">
-                            <div className="text-center sm:mx-auto lg:mr-auto lg:mt-0">
-                                <AnimatedGroup variants={transitionVariants}>
-                                    <Link
-                                        href="#ai-features"
-                                        className="hover:bg-background bg-muted group mx-auto flex w-fit items-center gap-4 rounded-full border p-1 pl-4 shadow-md shadow-zinc-950/5 transition-colors duration-300 dark:border-border dark:shadow-zinc-950">
-                                        <span className="text-foreground flex items-center gap-2 text-sm">
-                                            <Sparkles className="size-3 text-blue-500" />
-                                            Natural Language to Math Engine
-                                        </span>
-                                        <span className="dark:border-background block h-4 w-0.5 border-l bg-white dark:bg-zinc-700"></span>
 
-                                        <div className="bg-background group-hover:bg-muted size-6 overflow-hidden rounded-full duration-500">
-                                            <div className="flex w-12 -translate-x-1/2 duration-500 ease-in-out group-hover:translate-x-0">
-                                                <span className="flex size-6">
-                                                    <ArrowRight className="m-auto size-3" />
-                                                </span>
-                                                <span className="flex size-6">
-                                                    <ArrowRight className="m-auto size-3" />
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </Link>
-                                </AnimatedGroup>
+                <AnimatedGroup variants={transitionVariants}>
+                  <p className="mx-auto mt-5 max-w-2xl text-pretty text-base text-muted-foreground sm:text-lg">
+                    EigenPlot combines high-performance mathematical rendering with intelligent analysis.
+                    Plot functions, visualize complex data, and explore calculus at 60fps.
+                  </p>
+                </AnimatedGroup>
 
-                                <TextEffect
-                                    preset="fade-in-blur"
-                                    speedSegment={0.3}
-                                    as="h1"
-                                    className="mx-auto mt-8 max-w-4xl text-balance text-5xl max-md:font-semibold md:text-7xl lg:mt-16 xl:text-[5.25rem]">
-                                    Advanced Graphing Reimagined for the AI Era
-                                </TextEffect>
-                                <TextEffect
-                                    per="line"
-                                    preset="fade-in-blur"
-                                    speedSegment={0.3}
-                                    delay={0.5}
-                                    as="p"
-                                    className="mx-auto mt-8 max-w-2xl text-balance text-lg">
-                                    EigenPlot combines high-performance mathematical rendering with intelligent analysis. Plot functions, visualize complex data, and let AI do the heavy lifting.
-                                </TextEffect>
+                <AnimatedGroup
+                  variants={{
+                    container: {
+                      visible: {
+                        transition: { staggerChildren: 0.06, delayChildren: 0.3 },
+                      },
+                    },
+                    ...transitionVariants,
+                  }}
+                  className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"
+                >
+                  <div className="w-full sm:w-auto">
+                    <TextureButton asChild variant="primary" size="lg">
+                      <Link
+                        href="/calculator"
+                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap px-2"
+                      >
+                        <span>Open Calculator</span>
+                        <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                      </Link>
+                    </TextureButton>
+                  </div>
 
-                                <AnimatedGroup
-                                    variants={{
-                                        container: {
-                                            visible: { transition: { staggerChildren: 0.05, delayChildren: 0.75 } },
-                                        },
-                                        ...transitionVariants,
-                                    }}
-                                    className="mt-12 flex flex-col items-center justify-center gap-2 md:flex-row">
-                                    <div key={1} className="bg-foreground/10 rounded-[calc(var(--radius-xl)+0.125rem)] border p-0.5">
-                                        <Button asChild size="lg" className="rounded-xl px-5 text-base">
-                                            <Link href="/calculator">
-                                                <span className="text-nowrap">Open Calculator</span>
-                                            </Link>
-                                        </Button>
-                                    </div>
-                                    <Button key={2} asChild size="lg" variant="ghost" className="h-10.5 rounded-xl px-5">
-                                        <Link href="#gallery">
-                                            <span className="text-nowrap">Explore Gallery</span>
-                                        </Link>
-                                    </Button>
-                                </AnimatedGroup>
-                            </div>
-                        </div>
+                  <div className="w-full sm:w-auto">
+                    <TextureButton asChild variant="minimal" size="lg">
+                      <Link
+                        href="/dashboard"
+                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap px-2 text-foreground"
+                      >
+                        <LayoutDashboard className="size-4 shrink-0" aria-hidden="true" />
+                        <span>Go to Dashboard</span>
+                      </Link>
+                    </TextureButton>
+                  </div>
+                </AnimatedGroup>
+              </div>
+            </div>
 
-                        {/* Mockup / Dashboard Preview Section */}
-                        <AnimatedGroup variants={transitionVariants}>
-                            <div className="mask-b-from-55% relative -mr-56 mt-8 overflow-hidden px-2 sm:mr-0 sm:mt-12 md:mt-20">
-                                <div className="bg-background relative mx-auto max-w-6xl overflow-hidden rounded-2xl border p-4 shadow-lg shadow-zinc-950/15 ring-1 ring-border">
-                                    <div className="relative aspect-15/8 rounded-2xl overflow-hidden">
-                                        <Image
-                                            src="/mail2.webp"
-                                            alt="EigenPlot Dashboard Preview"
-                                            fill
-                                            className="object-cover"
-                                            priority
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        </AnimatedGroup>
-                    </div>
-                </section>
+            {/* Interactive EigenPlot Graph Preview */}
+            <AnimatedGroup variants={transitionVariants}>
+              <div className="relative mt-12 px-4 sm:mt-14 md:mt-16">
+                <div className="mx-auto max-w-5xl">
+                  <TextureCardStyled className="bg-card/95 p-2 sm:p-3">
+                    <TextureCardContent className="p-0">
+                      <HeroGraphPreview />
+                    </TextureCardContent>
+                  </TextureCardStyled>
+                </div>
+              </div>
+            </AnimatedGroup>
+          </div>
+        </section>
 
-                {/* Social Proof / Partner Section */}
-                <section className="bg-background pb-16 pt-16 md:pb-32">
-                    <div className="group relative m-auto max-w-5xl px-6">
-                        <div className="absolute inset-0 z-10 flex scale-95 items-center justify-center opacity-0 duration-500 group-hover:scale-100 group-hover:opacity-100">
-                            <Link href="/partners" className="block text-sm duration-150 hover:opacity-75">
-                                <span> Used by Students & Researchers Worldwide</span>
-                                <ChevronRight className="ml-1 inline-block size-3" />
-                            </Link>
-                        </div>
-                        <div className="mx-auto mt-12 grid max-w-2xl grid-cols-4 gap-x-12 gap-y-8 transition-all duration-500 group-hover:opacity-50 group-hover:blur-[2px] sm:gap-x-16 sm:gap-y-14">
-                            {/* Logos preserved as placeholder for academic/tech partners */}
-                            <div className="flex">
-                                <img className="mx-auto h-5 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/nvidia.svg" alt="Nvidia Logo" />
-                            </div>
-                            <div className="flex">
-                                <img className="mx-auto h-4 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/github.svg" alt="GitHub Logo" />
-                            </div>
-                            <div className="flex">
-                                <img className="mx-auto h-6 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/openai.svg" alt="OpenAI Logo" />
-                            </div>
-                            <div className="flex">
-                                <img className="mx-auto h-4 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/tailwindcss.svg" alt="Tailwind CSS Logo" />
-                            </div>
-                        </div>
-                    </div>
-                </section>
-            </main>
-        </>
-    )
+        {/* Social Proof / Partner Section */}
+        <section aria-label="Trusted by researchers and students" className="bg-background pb-16 pt-16 md:pb-24">
+          <div className="group relative m-auto max-w-5xl px-6">
+            <div className="text-center">
+              <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+                Built for Students, Educators &amp; Research Teams
+              </p>
+            </div>
+            <div className="relative mt-8">
+              <div className="pointer-events-none absolute inset-0 z-10 flex scale-95 items-center justify-center opacity-0 transition-all duration-300 group-hover:scale-100 group-hover:opacity-100">
+                <Link
+                  href="/dashboard"
+                  className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-border bg-background/90 px-4 py-1.5 text-sm font-medium shadow-sm backdrop-blur-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>Start a new simulation</span>
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+              <div className="mx-auto grid max-w-2xl grid-cols-2 items-center gap-x-12 gap-y-8 transition-all duration-300 group-hover:opacity-40 group-hover:blur-[2px] sm:grid-cols-4 sm:gap-x-16">
+                <div className="flex justify-center">
+                  <img className="h-5 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/nvidia.svg" alt="NVIDIA" />
+                </div>
+                <div className="flex justify-center">
+                  <img className="h-4 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/github.svg" alt="GitHub" />
+                </div>
+                <div className="flex justify-center">
+                  <img className="h-6 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/openai.svg" alt="OpenAI" />
+                </div>
+                <div className="flex justify-center">
+                  <img className="h-4 w-fit dark:invert" src="https://html.tailus.io/blocks/customers/tailwindcss.svg" alt="Tailwind CSS" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </>
+  )
 }

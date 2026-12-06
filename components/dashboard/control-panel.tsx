@@ -46,7 +46,7 @@ export function ControlPanel() {
     };
 
     return (
-        <aside className="w-96 md:w-[28rem] dark:border-border bg-transparent dark:bg-black/20 h-full flex flex-col relative z-20 ml-24">
+        <aside className="w-96 md:w-md dark:border-border bg-transparent dark:bg-black/20 h-full flex flex-col relative z-20 ml-24">
             {/* Header */}
             <div className="p-6 pb-2">
                 <h2 className="text-lg font-semibold tracking-tight text-gray-900 dark:text-foreground text-center">

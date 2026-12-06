@@ -1,89 +1,128 @@
-'use client';
+'use client'
 
-import {
-    Calculator,
-    Folder,
-} from 'lucide-react';
-import { Separator } from "@/components/ui/separator";
-import { SignedIn, UserButton, ClerkLoading } from "@clerk/nextjs";
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Logo, LogoIcon } from '@/components/logo';
+import { Calculator, Folder, type LucideIcon } from 'lucide-react'
+import { Separator } from '@/components/ui/separator'
+import { SignedIn, UserButton, ClerkLoading } from '@clerk/nextjs'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { Logo, LogoIcon } from '@/components/logo'
+import { ThemeToggle } from '@/components/theme-toggle'
+import { cn } from '@/lib/utils'
 
 export function Sidebar() {
-    const pathname = usePathname();
+  const pathname = usePathname()
 
-    return (
-        <aside className="fixed inset-y-0 left-0 z-50 h-[calc(100vh-2rem)] w-20 hover:w-64 m-4 flex flex-col bg-white dark:bg-card/50 backdrop-blur-md rounded-[2rem] border-r border-gray-200 dark:border-border transition-all duration-300 group overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.04)] dark:shadow-2xl">
-            {/* Logo Area */}
-            <div className="h-20 flex items-center justify-center group-hover:justify-start group-hover:px-6 transition-all duration-300 border-b border-border/50">
-                <Link href="/" className="flex items-center gap-3 w-full cursor-pointer justify-center group-hover:justify-start">
-                    <div className="flex items-center justify-center shrink-0 w-10 h-10 group-hover:hidden">
-                        <LogoIcon className="w-8 h-8 text-primary" />
-                    </div>
-                    <div className="hidden group-hover:block">
-                        <Logo className="h-8 w-auto" uniColor={true} />
-                    </div>
-                </Link>
+  return (
+    <aside
+      aria-label="Sidebar navigation"
+      className="fixed inset-y-0 left-0 z-40 m-4 flex h-[calc(100vh-2rem)] w-20 flex-col overflow-hidden rounded-3xl border border-border/80 bg-card/85 shadow-lg backdrop-blur-xl transition-[width] duration-300 ease-out hover:w-64 focus-within:w-64 group motion-reduce:transition-none"
+    >
+      {/* Logo Area */}
+      <div className="flex h-20 items-center justify-center border-b border-border/50 transition-all duration-300 group-hover:justify-start group-hover:px-6 group-focus-within:justify-start group-focus-within:px-6">
+        <Link
+          href="/"
+          aria-label="EigenPlot Home"
+          className="flex w-full items-center justify-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:justify-start group-focus-within:justify-start"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center group-hover:hidden group-focus-within:hidden">
+            <LogoIcon className="h-8 w-8 text-primary" />
+          </div>
+          <div className="hidden group-hover:block group-focus-within:block">
+            <Logo className="h-8 w-auto" uniColor={true} />
+          </div>
+        </Link>
+      </div>
+
+      {/* Navigation */}
+      <nav
+        aria-label="Dashboard sections"
+        className="flex flex-1 flex-col items-center space-y-2 px-3 py-6 transition-all duration-300 group-hover:items-stretch group-focus-within:items-stretch"
+      >
+        <NavItem
+          icon={Folder}
+          label="Projects"
+          href="/dashboard"
+          active={pathname === '/dashboard' || pathname.startsWith('/dashboard/')}
+        />
+        <NavItem
+          icon={Calculator}
+          label="Calculator"
+          href="/calculator"
+          active={pathname === '/calculator'}
+        />
+      </nav>
+
+      <Separator className="bg-border/50" />
+
+      {/* Theme & User Profile */}
+      <div className="flex flex-col gap-2 p-3">
+        <div className="flex items-center justify-center group-hover:justify-between group-hover:px-2 group-focus-within:justify-between group-focus-within:px-2">
+          <span className="hidden text-xs font-medium text-muted-foreground group-hover:inline group-focus-within:inline">
+            Theme
+          </span>
+          <ThemeToggle />
+        </div>
+
+        <div className="flex justify-center group-hover:justify-start group-focus-within:justify-start">
+          <div className="flex items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl p-2 transition-colors hover:bg-muted/60">
+            <SignedIn>
+              <UserButton
+                showName={false}
+                appearance={{
+                  elements: {
+                    userButtonAvatarBox: 'h-9 w-9',
+                  },
+                }}
+              />
+            </SignedIn>
+            <ClerkLoading>
+              <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-muted" />
+            </ClerkLoading>
+
+            <div className="hidden flex-col opacity-0 transition-opacity duration-200 group-hover:flex group-hover:opacity-100 group-focus-within:flex group-focus-within:opacity-100">
+              <span className="text-sm font-medium text-foreground">Account</span>
+              <span className="text-xs text-muted-foreground">Manage settings</span>
             </div>
-
-            {/* Navigation */}
-            <nav className="flex-1 py-6 px-3 space-y-2 flex flex-col items-center group-hover:items-stretch transition-all duration-300">
-                <NavItem icon={Folder} label="Projects" href="/dashboard" active={pathname === '/dashboard'} />
-                <NavItem icon={Calculator} label="Calculator" href="/calculator" active={pathname === '/calculator'} />
-            </nav>
-
-            <Separator className="bg-border/50" />
-
-            {/* User Profile */}
-            <div className="p-4 flex justify-center group-hover:justify-start">
-                <div className="flex items-center gap-3 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-muted/50 transition-colors cursor-pointer overflow-hidden whitespace-nowrap">
-                    <SignedIn>
-                        <UserButton
-                            showName={false}
-                            appearance={{
-                                elements: {
-                                    userButtonAvatarBox: "h-9 w-9", // Slightly smaller
-                                }
-                            }}
-                        />
-                    </SignedIn>
-                    {/* Fallback for loading state */}
-                    <ClerkLoading>
-                        <div className="h-9 w-9 rounded-full bg-muted animate-pulse shrink-0" />
-                    </ClerkLoading>
-
-                    <div className="hidden group-hover:flex flex-col opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                        <span className="font-medium text-sm text-gray-700 dark:text-foreground">Account</span>
-                        <span className="text-xs text-muted-foreground">Manage settings</span>
-                    </div>
-                </div>
-            </div>
-        </aside>
-    );
+          </div>
+        </div>
+      </div>
+    </aside>
+  )
 }
 
-function NavItem({ icon: Icon, label, active = false, href = '#' }: { icon: any, label: string, active?: boolean, href?: string }) {
-    return (
-        <Link
-            href={href}
-            className={`
-                relative flex items-center h-10 rounded-xl transition-all duration-200 group/item overflow-hidden
-                ${active
-                    ? "bg-[#3B82F6] text-white shadow-md shadow-blue-500/20"
-                    : "text-gray-500 dark:text-muted-foreground hover:bg-gray-100 dark:hover:bg-muted/80 hover:text-gray-900 dark:hover:text-foreground"
-                }
-                w-10 justify-center group-hover:w-full group-hover:justify-start group-hover:px-4 mx-auto
-            `}
-        >
-            <Icon className={`h-5 w-5 shrink-0 ${!active && 'group-hover/item:scale-105 transition-transform'}`} />
-
-            <span className={`
-                absolute left-12 opacity-0 group-hover:opacity-100 group-hover:static group-hover:ml-3 
-                transition-all duration-300 text-sm font-medium whitespace-nowrap
-            `}>
-                {label}
-            </span>
-        </Link>
-    );
+function NavItem({
+  icon: Icon,
+  label,
+  active = false,
+  href = '#',
+}: {
+  icon: LucideIcon
+  label: string
+  active?: boolean
+  href?: string
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'group/item relative mx-auto flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group-hover:w-full group-hover:justify-start group-hover:px-4 group-focus-within:w-full group-focus-within:justify-start group-focus-within:px-4',
+        active
+          ? 'bg-primary text-primary-foreground shadow-sm'
+          : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+      )}
+    >
+      <Icon
+        className={cn(
+          'h-5 w-5 shrink-0 transition-transform duration-200',
+          !active && 'group-hover/item:scale-105'
+        )}
+        aria-hidden="true"
+      />
+      <span className="absolute left-12 whitespace-nowrap text-sm font-medium opacity-0 transition-all duration-200 group-hover:static group-hover:ml-3 group-hover:opacity-100 group-focus-within:static group-focus-within:ml-3 group-focus-within:opacity-100">
+        {label}
+      </span>
+    </Link>
+  )
 }

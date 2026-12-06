@@ -1,196 +1,176 @@
-'use client';
-import { useTransform, motion, useScroll, MotionValue } from 'framer-motion';
-import type { ReactNode } from 'react';
-import { useRef } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { 
-  BrainCircuit, 
-  ScanLine, 
-  Sparkles, 
-  LineChart, 
-  Zap, 
-  ArrowRight 
-} from 'lucide-react';
+'use client'
+
+import React from 'react'
+import Link from 'next/link'
+import Image from 'next/image'
+import {
+  BrainCircuit,
+  ScanLine,
+  Sparkles,
+  LineChart,
+  Zap,
+  ArrowRight,
+} from 'lucide-react'
+import { DirectionAwareTabs } from '@/components/ui/direction-aware-tabs'
+import { NeumorphEyebrow } from '@/components/ui/neumorph-eyebrow'
+import { TextureButton } from '@/components/ui/texture-button'
+import {
+  TextureCardStyled,
+  TextureCardContent,
+} from '@/components/ui/texture-card'
+import { Badge } from '@/components/ui/badge'
 
 const capabilities = [
   {
+    id: 0,
+    shortLabel: 'Semantic Input',
     title: 'Semantic Math Input',
+    equation: 'y = e^{-0.2x} · sin(4x)',
     description:
-      'Describe complex functions in plain English. Our AI transforms "a decaying sine wave" into precise LaTeX and renders it instantly on the coordinate plane.',
-    link: 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?q=80&w=800&auto=format&fit=crop',
-    color: 'hsl(221.2 83.2% 30%)', // Primary blue (darker)
-    icon: <BrainCircuit className="size-6 text-blue-400" />,
+      'Describe complex functions in plain English. Our AI transforms "a decaying sine wave" into precise mathematical expressions and renders them instantly on the coordinate plane.',
+    image:
+      'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?q=80&w=1000&auto=format&fit=crop',
+    icon: BrainCircuit,
+    badge: 'Natural Language',
   },
   {
+    id: 1,
+    shortLabel: 'Vision OCR',
     title: 'Vision OCR Digitization',
+    equation: '∂²u / ∂t² = c² ∇²u',
     description:
-      'Snap a photo of your handwritten whiteboard notes. EigenPlot recognizes multivariate calculus and implicit relations, digitizing them into interactive models.',
-    link: 'https://images.unsplash.com/photo-1509228468518-180dd4864904?q=80&w=800&auto=format&fit=crop',
-    color: 'hsl(142.1 76.2% 25%)', // Emerald (darker)
-    icon: <ScanLine className="size-6 text-emerald-400" />,
+      'Snap a photo of handwritten whiteboard notes. EigenPlot recognizes multivariate calculus and implicit relations, digitizing them into interactive models.',
+    image:
+      'https://images.unsplash.com/photo-1509228468518-180dd4864904?q=80&w=1000&auto=format&fit=crop',
+    icon: ScanLine,
+    badge: 'Handwriting Sync',
   },
   {
+    id: 2,
+    shortLabel: 'Pattern Analysis',
     title: 'Predictive Pattern Analysis',
+    equation: 'f(x) = (x² - 1) / (x - 1)',
     description:
       'The intelligence layer identifies asymptotes, roots, and points of interest before you even search for them, providing proactive insights into your data behavior.',
-    link: 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=800&auto=format&fit=crop',
-    color: 'hsl(262.1 83.3% 35%)', // Violet (darker)
-    icon: <Sparkles className="size-6 text-purple-400" />,
+    image:
+      'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=1000&auto=format&fit=crop',
+    icon: Sparkles,
+    badge: 'Proactive Calculus',
   },
   {
+    id: 3,
+    shortLabel: '60fps Engine',
     title: 'High-Performance Engine',
+    equation: 'F(x, y) = ⟨-y, x⟩',
     description:
-      'Powered by WebAssembly, EigenPlot renders millions of data points and vector fields at 60fps, ensuring your complex simulations never skip a beat.',
-    link: 'https://images.unsplash.com/photo-1639322537228-f710d846310a?q=80&w=800&auto=format&fit=crop',
-    color: 'hsl(24.6 95% 40%)', // Orange (darker)
-    icon: <Zap className="size-6 text-orange-400" />,
+      'Built for speed, EigenPlot renders dense vector fields, implicit curves, and millions of data points at 60fps, ensuring complex simulations stay fluid.',
+    image:
+      'https://images.unsplash.com/photo-1639322537228-f710d846310a?q=80&w=1000&auto=format&fit=crop',
+    icon: Zap,
+    badge: 'Sub-millisecond Frame',
   },
   {
+    id: 4,
+    shortLabel: 'Regression',
     title: 'Automated Regression',
+    equation: 'R² = 0.9942  (n = 1,240)',
     description:
-      'Import massive CSV datasets and let AI suggest the best-fit curves. From linear to non-linear regression, find the mathematical truth in your data automatically.',
-    link: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=800&auto=format&fit=crop',
-    color: 'hsl(222.2 47.4% 11.2%)', // Slate
-    icon: <LineChart className="size-6 text-stone-400" />,
+      'Import CSV datasets and let AI suggest the best-fit curves. From linear to non-linear regression, uncover the mathematical truth in your data automatically.',
+    image:
+      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=1000&auto=format&fit=crop',
+    icon: LineChart,
+    badge: 'Dataset Fitting',
   },
-];
+]
 
 export default function ContentSection() {
-  const container = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: container,
-    offset: ['start start', 'end end'],
-  });
+  const tabs = capabilities.map((cap) => {
+    const Icon = cap.icon
+    return {
+      id: cap.id,
+      label: cap.shortLabel,
+      content: (
+        <TextureCardStyled className="mt-6 bg-card/95">
+          <TextureCardContent className="p-6 sm:p-8">
+            <div className="grid items-center gap-8 lg:grid-cols-12">
+              <div className="space-y-5 lg:col-span-6">
+                <div className="flex items-center gap-3">
+                  <div className="inline-flex size-10 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </div>
+                  <Badge variant="secondary" className="rounded-full font-medium">
+                    {cap.badge}
+                  </Badge>
+                </div>
+
+                <h3 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                  {cap.title}
+                </h3>
+
+                <p className="text-pretty text-base leading-relaxed text-muted-foreground">
+                  {cap.description}
+                </p>
+
+                <div className="rounded-xl border border-border/80 bg-muted/60 px-4 py-3 font-mono text-xs text-foreground sm:text-sm">
+                  <span className="mr-2 select-none text-muted-foreground">f(x) →</span>
+                  <span>{cap.equation}</span>
+                </div>
+
+                <div className="w-fit pt-1">
+                  <TextureButton asChild variant="primary">
+                    <Link
+                      href="/calculator"
+                      className="inline-flex items-center justify-center gap-2 whitespace-nowrap px-1"
+                    >
+                      <span>Try in Calculator</span>
+                      <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                    </Link>
+                  </TextureButton>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6">
+                <div className="relative aspect-16/10 w-full overflow-hidden rounded-xl border border-border/70 bg-muted">
+                  <Image
+                    src={cap.image}
+                    alt={cap.title}
+                    fill
+                    className="object-cover"
+                    sizes="(max-width: 1024px) 100vw, 50vw"
+                  />
+                </div>
+              </div>
+            </div>
+          </TextureCardContent>
+        </TextureCardStyled>
+      ),
+    }
+  })
 
   return (
-      <main id="ai" className='bg-background text-foreground' ref={container}>
-        <section className='h-[70vh] w-full grid place-content-center relative overflow-hidden'>
-          {/* Grid Background Effect - Only visible in dark theme */}
-          <div className='hidden dark:block absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f2e_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f2e_1px,transparent_1px)] bg-size-[54px_54px] mask-[radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)]'></div>
-
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            className="relative z-10 text-center px-6"
-          >
-            <h1 className='2xl:text-7xl text-5xl font-bold tracking-tighter leading-tight'>
-              EigenPlot Intelligence <br /> 
-              <span className="text-muted-foreground font-medium">Stacked for Performance.</span>
-            </h1>
-            <p className="mt-6 text-muted-foreground text-lg max-w-xl mx-auto">
-              Explore the AI-driven layer that turns complex mathematics into visual reality.
-            </p>
-          </motion.div>
-        </section>
-
-        <section className='w-full px-6'>
-          {capabilities.map((feature, i) => {
-            const targetScale = 1 - (capabilities.length - i) * 0.05;
-            return (
-              <Card
-                key={`feature_${i}`}
-                i={i}
-                url={feature.link}
-                title={feature.title}
-                description={feature.description}
-                icon={feature.icon}
-                progress={scrollYProgress}
-                range={[i * 0.2, 1]}
-                targetScale={targetScale}
-              />
-            );
-          })}
-        </section>
-
-        <footer className='py-32 bg-background'>
-          <h1 className='text-[14vw] leading-none uppercase font-black text-center bg-linear-to-b from-foreground/80 to-foreground/40 bg-clip-text text-transparent'>
-            EigenPlot
-          </h1>
-          <div className='mt-20 flex justify-center'>
-            <button className="bg-primary text-primary-foreground px-8 py-4 rounded-full font-semibold hover:bg-primary/90 transition-colors">
-              Get Started for Free
-            </button>
-          </div>
-        </footer>
-      </main>
-  );
-}
-
-interface CardProps {
-  i: number;
-  title: string;
-  description: string;
-  url: string;
-  icon: ReactNode;
-  progress: MotionValue<number>;
-  range: [number, number];
-  targetScale: number;
-}
-
-export const Card = ({
-  i,
-  title,
-  description,
-  url,
-  icon,
-  progress,
-  range,
-  targetScale,
-}: CardProps) => {
-  const container = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: container,
-    offset: ['start end', 'start start'],
-  });
-
-  const imageScale = useTransform(scrollYProgress, [0, 1], [1.5, 1]);
-  const scale = useTransform(progress, range, [1, targetScale]);
-
-  return (
-    <div
-      ref={container}
-      className='h-screen flex items-center justify-center sticky top-0'
+    <section
+      id="ai"
+      aria-labelledby="ai-capabilities-heading"
+      className="relative bg-background py-16 md:py-28"
     >
-      <motion.div
-        style={{
-          scale,
-          top: `calc(10vh + ${i * 28}px)`,
-        }}
-        className='flex flex-col relative h-[500px] w-full max-w-4xl rounded-3xl border border-border bg-card p-8 lg:p-12 origin-top shadow-2xl'
-      >
-        <div className="flex items-center gap-3">
-          {icon}
-          <h2 className='text-3xl font-bold tracking-tight text-card-foreground'>{title}</h2>
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="mx-auto mb-10 flex max-w-2xl flex-col items-center text-center">
+          <NeumorphEyebrow className="mb-4 dark:border-border dark:bg-card dark:text-foreground dark:shadow-none">
+            EigenPlot Intelligence
+          </NeumorphEyebrow>
+          <h2
+            id="ai-capabilities-heading"
+            className="text-balance text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-5xl"
+          >
+            Stacked for Performance
+          </h2>
+          <p className="mt-4 text-pretty text-base text-muted-foreground sm:text-lg">
+            Explore the AI-driven layer that turns complex mathematics into interactive visual reality.
+          </p>
         </div>
-        
-        <div className='flex flex-col md:flex-row h-full mt-8 gap-10 overflow-hidden'>
-          <div className='flex flex-col justify-between md:w-[45%]'>
-            <p className='text-card-foreground text-lg leading-relaxed'>
-              {description}
-            </p>
-            
-            <Link href="#" className="group flex items-center gap-2 text-card-foreground font-medium hover:underline mt-4">
-              Learn about {title.split(' ')[0]}
-              <ArrowRight className="size-4 group-hover:translate-x-1 transition-transform" />
-            </Link>
-          </div>
 
-          <div className='relative flex-1 h-64 md:h-full rounded-2xl overflow-hidden border border-border/50'>
-            <motion.div
-              className='w-full h-full'
-              style={{ scale: imageScale }}
-            >
-              <Image 
-                fill 
-                src={url} 
-                alt={title} 
-                className='object-cover opacity-80 group-hover:opacity-100 transition-opacity' 
-              />
-            </motion.div>
-          </div>
-        </div>
-      </motion.div>
-    </div>
-  );
-};
+        <DirectionAwareTabs tabs={tabs} />
+      </div>
+    </section>
+  )
+}

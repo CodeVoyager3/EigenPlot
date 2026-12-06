@@ -47,9 +47,13 @@ const COLORS = [
     '#0891b2', // cyan-600
 ];
 
-import { addEquationAction, removeEquationAction, toggleVisibilityAction } from '@/app/dashboard/[projectId]/actions';
+import { addEquationAction, removeEquationAction, toggleVisibilityAction, updateEquationAction } from '@/app/dashboard/[projectId]/actions';
+
+// ... inside GraphProvider ...
 
 export function GraphProvider({ children, initialEquations = [], projectId }: { children: ReactNode, initialEquations?: Equation[], projectId?: string }) {
+    // ... existing state ...
+    const debounceTimers = React.useRef<{ [key: string]: NodeJS.Timeout }>({});
     const defaultState: Equation[] = [];
 
     const [equations, setEquations] = useState<Equation[]>(initialEquations.length > 0 || projectId ? initialEquations : defaultState);
@@ -145,8 +149,21 @@ export function GraphProvider({ children, initialEquations = [], projectId }: { 
     }, []);
 
     const updateEquation = useCallback((id: string, expression: string) => {
+        // 1. Update local state immediately for UI responsiveness
         setEquations(prev => prev.map(eq => eq.id === id ? { ...eq, expression } : eq));
-    }, []);
+
+        // 2. Debounce server update
+        if (projectId) {
+            if (debounceTimers.current[id]) {
+                clearTimeout(debounceTimers.current[id]);
+            }
+
+            debounceTimers.current[id] = setTimeout(async () => {
+                await updateEquationAction(id, expression);
+                delete debounceTimers.current[id];
+            }, 1000); // 1 second debounce
+        }
+    }, [projectId]);
 
     const updateEquationColor = useCallback((id: string, color: string) => {
         setEquations(prev => prev.map(eq => eq.id === id ? { ...eq, color } : eq));

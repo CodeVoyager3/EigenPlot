@@ -1,30 +1,80 @@
 'use server'
 
-// import { prisma } from '@/lib/db'
+import { db } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { auth } from '@clerk/nextjs/server'
 
 export async function createProject(formData: FormData) {
-    const name = formData.get('name') as string
+  const rawName = formData.get('name') as string
+  const name = rawName?.trim()
 
-    const { userId } = await auth()
+  const { userId } = await auth()
 
-    if (!userId) {
-        redirect('/login')
-    }
+  if (!userId) {
+    redirect('/login')
+  }
 
-    // TODO: Implement call to external Java API
-    console.log('Creating project:', name, 'for user:', userId)
+  if (!name) {
+    redirect('/dashboard')
+  }
 
-    // const project = await prisma.project.create({
-    //     data: {
-    //         name,
-    //         userId
-    //     }
-    // })
+  try {
+    const project = await db.project.create({
+      data: {
+        name,
+        userId,
+      },
+    })
 
     revalidatePath('/dashboard')
-    // redirect(`/dashboard/${project.id}`)
-    redirect('/dashboard') // Fallback redirect
+    redirect(`/dashboard/${project.id}`)
+  } catch (e: unknown) {
+    const err = e as { message?: string; digest?: string }
+    if (err?.message === 'NEXT_REDIRECT' || err?.digest?.startsWith('NEXT_REDIRECT')) {
+      throw e
+    }
+    console.error('Failed to create project:', e)
+    redirect('/dashboard')
+  }
+}
+
+export async function renameProject(projectId: string, name: string) {
+  const { userId } = await auth()
+  if (!userId) {
+    throw new Error('Unauthorized')
+  }
+
+  const trimmed = name.trim()
+  if (!trimmed) {
+    throw new Error('Project name cannot be empty')
+  }
+
+  await db.project.updateMany({
+    where: {
+      id: projectId,
+      userId,
+    },
+    data: {
+      name: trimmed,
+    },
+  })
+
+  revalidatePath('/dashboard')
+}
+
+export async function deleteProject(projectId: string) {
+  const { userId } = await auth()
+  if (!userId) {
+    throw new Error('Unauthorized')
+  }
+
+  await db.project.deleteMany({
+    where: {
+      id: projectId,
+      userId,
+    },
+  })
+
+  revalidatePath('/dashboard')
 }
