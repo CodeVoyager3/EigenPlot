@@ -1,6 +1,22 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode, useCallback } from 'react';
+import React, {
+    createContext,
+    useContext,
+    useState,
+    useRef,
+    useEffect,
+    ReactNode,
+    useCallback,
+} from 'react';
+import {
+    addEquationAction,
+    removeEquationAction,
+    toggleVisibilityAction,
+    updateEquationAction,
+    updateEquationColorAction,
+    updateProjectViewportAction,
+} from '@/app/dashboard/[projectId]/actions';
 
 export interface Equation {
     id: string;
@@ -19,14 +35,16 @@ export interface Viewport {
 interface GraphContextType {
     equations: Equation[];
     viewport: Viewport;
+    viewportRef: React.MutableRefObject<Viewport>;
     addEquation: (expression: string) => void;
     removeEquation: (id: string) => void;
     updateEquation: (id: string, expression: string) => void;
     updateEquationColor: (id: string, color: string) => void;
     toggleVisibility: (id: string) => void;
     setViewport: (viewport: Viewport) => void;
+    commitViewport: (viewport: Viewport) => void;
     pan: (dx: number, dy: number) => void;
-    zoom: (factor: number, centerX?: number, centerY?: number) => void; // Center in math coordinates
+    zoom: (factor: number, centerX?: number, centerY?: number) => void;
 }
 
 const GraphContext = createContext<GraphContextType | undefined>(undefined);
@@ -39,7 +57,7 @@ const DEFAULT_VIEWPORT: Viewport = {
 };
 
 const COLORS = [
-    '#2563eb', // blue-600 (Primary)
+    '#2563eb', // blue-600
     '#dc2626', // red-600
     '#16a34a', // green-600
     '#9333ea', // purple-600
@@ -47,141 +65,211 @@ const COLORS = [
     '#0891b2', // cyan-600
 ];
 
-import { addEquationAction, removeEquationAction, toggleVisibilityAction, updateEquationAction } from '@/app/dashboard/[projectId]/actions';
+export function GraphProvider({
+    children,
+    initialEquations = [],
+    initialViewport,
+    projectId,
+}: {
+    children: ReactNode;
+    initialEquations?: Equation[];
+    initialViewport?: Viewport;
+    projectId?: string;
+}) {
+    const debounceTimers = useRef<{ [key: string]: ReturnType<typeof setTimeout> }>({});
+    const viewportSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-// ... inside GraphProvider ...
+    const [equations, setEquations] = useState<Equation[]>(
+        initialEquations.length > 0 || projectId ? initialEquations : []
+    );
 
-export function GraphProvider({ children, initialEquations = [], projectId }: { children: ReactNode, initialEquations?: Equation[], projectId?: string }) {
-    // ... existing state ...
-    const debounceTimers = React.useRef<{ [key: string]: NodeJS.Timeout }>({});
-    const defaultState: Equation[] = [];
+    const startingViewport = initialViewport ?? DEFAULT_VIEWPORT;
+    const [viewport, setViewportState] = useState<Viewport>(startingViewport);
+    const viewportRef = useRef<Viewport>(startingViewport);
 
-    const [equations, setEquations] = useState<Equation[]>(initialEquations.length > 0 || projectId ? initialEquations : defaultState);
+    useEffect(() => {
+        viewportRef.current = viewport;
+    }, [viewport]);
 
-    const [viewport, setViewportState] = useState<Viewport>(DEFAULT_VIEWPORT);
-
-    const addEquation = useCallback(async (expression: string) => {
-        const tempId = Math.random().toString(36).substr(2, 9);
-        const color = COLORS[equations.length % COLORS.length];
-        const newEq: Equation = {
-            id: tempId,
-            expression,
-            color,
-            visible: true,
-        };
-
-        setEquations(prev => [...prev, newEq]);
-
-        if (projectId) {
-            const { data, error } = await addEquationAction(projectId, expression, color);
-            if (error) {
-                console.error("Failed to save equation:", error);
-                setEquations(prev => prev.filter(eq => eq.id !== tempId));
-            } else if (data) {
-                setEquations(prev => prev.map(eq => eq.id === tempId ? { ...eq, id: data.id } : eq));
+    const scheduleViewportPersist = useCallback(
+        (vp: Viewport) => {
+            if (!projectId) return;
+            if (viewportSaveTimer.current) {
+                clearTimeout(viewportSaveTimer.current);
             }
-        }
-    }, [equations.length, projectId]);
+            viewportSaveTimer.current = setTimeout(() => {
+                updateProjectViewportAction(projectId, vp);
+                viewportSaveTimer.current = null;
+            }, 800);
+        },
+        [projectId]
+    );
 
-    const removeEquation = useCallback(async (id: string) => {
-        setEquations(prev => prev.filter(eq => eq.id !== id));
-        if (projectId) {
-            await removeEquationAction(id);
-        }
-    }, [projectId]);
+    const commitViewport = useCallback(
+        (nextViewport: Viewport) => {
+            viewportRef.current = nextViewport;
+            setViewportState(nextViewport);
+            scheduleViewportPersist(nextViewport);
+        },
+        [scheduleViewportPersist]
+    );
 
-    const toggleVisibility = useCallback(async (id: string) => {
-        const eq = equations.find(e => e.id === id);
-        if (!eq) return;
+    const addEquation = useCallback(
+        async (expression: string) => {
+            const tempId = Math.random().toString(36).slice(2, 11);
+            const color = COLORS[equations.length % COLORS.length];
+            const newEq: Equation = {
+                id: tempId,
+                expression,
+                color,
+                visible: true,
+            };
 
-        const newVisible = !eq.visible;
-        setEquations(prev => prev.map(e => e.id === id ? { ...e, visible: newVisible } : e));
+            setEquations((prev) => [...prev, newEq]);
 
-        if (projectId) {
-            await toggleVisibilityAction(id, newVisible);
-        }
-    }, [equations, projectId]);
+            if (projectId) {
+                const { data, error } = await addEquationAction(projectId, expression, color);
+                if (error) {
+                    console.error('Failed to save equation:', error);
+                    setEquations((prev) => prev.filter((eq) => eq.id !== tempId));
+                } else if (data) {
+                    setEquations((prev) =>
+                        prev.map((eq) => (eq.id === tempId ? { ...eq, id: data.id } : eq))
+                    );
+                }
+            }
+        },
+        [equations.length, projectId]
+    );
 
-    const setViewport = useCallback((newViewport: Viewport) => {
-        setViewportState(newViewport);
-    }, []);
+    const removeEquation = useCallback(
+        async (id: string) => {
+            setEquations((prev) => prev.filter((eq) => eq.id !== id));
+            if (projectId) {
+                await removeEquationAction(id);
+            }
+        },
+        [projectId]
+    );
 
-    const pan = useCallback((dx: number, dy: number) => {
-        setViewportState(prev => ({
-            xMin: prev.xMin - dx,
-            xMax: prev.xMax - dx,
-            yMin: prev.yMin - dy,
-            yMax: prev.yMax - dy,
-        }));
-    }, []);
+    const toggleVisibility = useCallback(
+        async (id: string) => {
+            const eq = equations.find((e) => e.id === id);
+            if (!eq) return;
 
-    const zoom = useCallback((factor: number, centerX?: number, centerY?: number) => {
-        setViewportState(prev => {
-            // Zoom Limits
+            const newVisible = !eq.visible;
+            setEquations((prev) =>
+                prev.map((e) => (e.id === id ? { ...e, visible: newVisible } : e))
+            );
+
+            if (projectId) {
+                await toggleVisibilityAction(id, newVisible);
+            }
+        },
+        [equations, projectId]
+    );
+
+    const setViewport = useCallback(
+        (newViewport: Viewport) => {
+            commitViewport(newViewport);
+        },
+        [commitViewport]
+    );
+
+    const pan = useCallback(
+        (dx: number, dy: number) => {
+            const prev = viewportRef.current;
+            const next: Viewport = {
+                xMin: prev.xMin - dx,
+                xMax: prev.xMax - dx,
+                yMin: prev.yMin - dy,
+                yMax: prev.yMax - dy,
+            };
+            commitViewport(next);
+        },
+        [commitViewport]
+    );
+
+    const zoom = useCallback(
+        (factor: number, centerX?: number, centerY?: number) => {
+            const prev = viewportRef.current;
             const MIN_ZOOM_RANGE = 1e-12;
             const MAX_ZOOM_RANGE = 1e12;
 
             const currentWidth = prev.xMax - prev.xMin;
-            const currentHeight = prev.yMax - prev.yMin;
-
-            // Check what the new width would be
             let effectiveFactor = factor;
             const projectedWidth = currentWidth * factor;
 
-            // Clamp factor if limits exceeded
             if (projectedWidth < MIN_ZOOM_RANGE) {
                 effectiveFactor = MIN_ZOOM_RANGE / currentWidth;
             } else if (projectedWidth > MAX_ZOOM_RANGE) {
                 effectiveFactor = MAX_ZOOM_RANGE / currentWidth;
             }
 
-            // If no center provided, zoom around the center of the viewport
             const cx = centerX ?? (prev.xMin + prev.xMax) / 2;
             const cy = centerY ?? (prev.yMin + prev.yMax) / 2;
 
-            return {
+            const next: Viewport = {
                 xMin: cx - (cx - prev.xMin) * effectiveFactor,
                 xMax: cx + (prev.xMax - cx) * effectiveFactor,
                 yMin: cy - (cy - prev.yMin) * effectiveFactor,
                 yMax: cy + (prev.yMax - cy) * effectiveFactor,
             };
-        });
-    }, []);
+            commitViewport(next);
+        },
+        [commitViewport]
+    );
 
-    const updateEquation = useCallback((id: string, expression: string) => {
-        // 1. Update local state immediately for UI responsiveness
-        setEquations(prev => prev.map(eq => eq.id === id ? { ...eq, expression } : eq));
+    const updateEquation = useCallback(
+        (id: string, expression: string) => {
+            setEquations((prev) =>
+                prev.map((eq) => (eq.id === id ? { ...eq, expression } : eq))
+            );
 
-        // 2. Debounce server update
-        if (projectId) {
-            if (debounceTimers.current[id]) {
-                clearTimeout(debounceTimers.current[id]);
+            if (projectId) {
+                if (debounceTimers.current[id]) {
+                    clearTimeout(debounceTimers.current[id]);
+                }
+
+                debounceTimers.current[id] = setTimeout(async () => {
+                    await updateEquationAction(id, expression);
+                    delete debounceTimers.current[id];
+                }, 1000);
             }
+        },
+        [projectId]
+    );
 
-            debounceTimers.current[id] = setTimeout(async () => {
-                await updateEquationAction(id, expression);
-                delete debounceTimers.current[id];
-            }, 1000); // 1 second debounce
-        }
-    }, [projectId]);
+    const updateEquationColor = useCallback(
+        async (id: string, color: string) => {
+            setEquations((prev) =>
+                prev.map((eq) => (eq.id === id ? { ...eq, color } : eq))
+            );
 
-    const updateEquationColor = useCallback((id: string, color: string) => {
-        setEquations(prev => prev.map(eq => eq.id === id ? { ...eq, color } : eq));
-    }, []);
+            if (projectId) {
+                await updateEquationColorAction(id, color);
+            }
+        },
+        [projectId]
+    );
 
     return (
-        <GraphContext.Provider value={{
-            equations,
-            viewport,
-            addEquation,
-            removeEquation,
-            updateEquation,
-            updateEquationColor,
-            toggleVisibility,
-            setViewport,
-            pan,
-            zoom
-        }}>
+        <GraphContext.Provider
+            value={{
+                equations,
+                viewport,
+                viewportRef,
+                addEquation,
+                removeEquation,
+                updateEquation,
+                updateEquationColor,
+                toggleVisibility,
+                setViewport,
+                commitViewport,
+                pan,
+                zoom,
+            }}
+        >
             {children}
         </GraphContext.Provider>
     );
@@ -189,7 +277,7 @@ export function GraphProvider({ children, initialEquations = [], projectId }: { 
 
 export function useGraph() {
     const context = useContext(GraphContext);
-    if (context === undefined) {
+    if (!context) {
         throw new Error('useGraph must be used within a GraphProvider');
     }
     return context;

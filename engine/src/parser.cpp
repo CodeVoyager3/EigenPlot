@@ -1,0 +1,488 @@
+#include "engine.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace eigenplot {
+
+namespace {
+
+enum class TokenType {
+    NUMBER,
+    IDENT,
+    PLUS,
+    MINUS,
+    STAR,
+    SLASH,
+    CARET,
+    LPAREN,
+    RPAREN,
+    UNARY_MINUS
+};
+
+struct Token {
+    TokenType type;
+    std::string text;
+    double number_val = 0.0;
+};
+
+bool is_function_name(const std::string& s, OpCode& out_op) {
+    if (s == "sin")   { out_op = OpCode::OP_SIN;   return true; }
+    if (s == "cos")   { out_op = OpCode::OP_COS;   return true; }
+    if (s == "tan")   { out_op = OpCode::OP_TAN;   return true; }
+    if (s == "asin" || s == "arcsin") { out_op = OpCode::OP_ASIN; return true; }
+    if (s == "acos" || s == "arccos") { out_op = OpCode::OP_ACOS; return true; }
+    if (s == "atan" || s == "arctan") { out_op = OpCode::OP_ATAN; return true; }
+    if (s == "sinh")  { out_op = OpCode::OP_SINH;  return true; }
+    if (s == "cosh")  { out_op = OpCode::OP_COSH;  return true; }
+    if (s == "tanh")  { out_op = OpCode::OP_TANH;  return true; }
+    if (s == "exp")   { out_op = OpCode::OP_EXP;   return true; }
+    if (s == "ln" || s == "log") { out_op = OpCode::OP_LN; return true; }
+    if (s == "log10") { out_op = OpCode::OP_LOG10; return true; }
+    if (s == "sqrt")  { out_op = OpCode::OP_SQRT;  return true; }
+    if (s == "cbrt")  { out_op = OpCode::OP_CBRT;  return true; }
+    if (s == "abs")   { out_op = OpCode::OP_ABS;   return true; }
+    if (s == "floor") { out_op = OpCode::OP_FLOOR; return true; }
+    if (s == "ceil")  { out_op = OpCode::OP_CEIL;  return true; }
+    if (s == "sign" || s == "sgn") { out_op = OpCode::OP_SIGN; return true; }
+    return false;
+}
+
+std::string trim_copy(const std::string& str) {
+    size_t first = 0;
+    while (first < str.size() && std::isspace(static_cast<unsigned char>(str[first]))) {
+        ++first;
+    }
+    size_t last = str.size();
+    while (last > first && std::isspace(static_cast<unsigned char>(str[last - 1]))) {
+        --last;
+    }
+    return str.substr(first, last - first);
+}
+
+// Normalize Unicode symbols like '²', '³', '·', '−', 'π' so expressions copied from HeroGraphPreview work natively
+std::string normalize_math_string(const std::string& raw) {
+    std::string out;
+    out.reserve(raw.size() * 2);
+    for (size_t i = 0; i < raw.size();) {
+        unsigned char c = static_cast<unsigned char>(raw[i]);
+        // UTF-8 superscript 2 (0xC2 0xB2)
+        if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB2) {
+            out += "^2";
+            i += 2;
+        }
+        // UTF-8 superscript 3 (0xC2 0xB3)
+        else if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB3) {
+            out += "^3";
+            i += 2;
+        }
+        // UTF-8 middle dot '·' (0xC2 0xB7)
+        else if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB7) {
+            out += "*";
+            i += 2;
+        }
+        // UTF-8 pi 'π' (0xCF 0x80)
+        else if (c == 0xCF && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0x80) {
+            out += "pi";
+            i += 2;
+        }
+        // UTF-8 theta 'θ' (0xCE 0xB8)
+        else if (c == 0xCE && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB8) {
+            out += "theta";
+            i += 2;
+        }
+        // UTF-8 minus '−' (0xE2 0x88 0x92)
+        else if (c == 0xE2 && i + 2 < raw.size() &&
+                 static_cast<unsigned char>(raw[i + 1]) == 0x88 &&
+                 static_cast<unsigned char>(raw[i + 2]) == 0x92) {
+            out += "-";
+            i += 3;
+        } else {
+            out.push_back(static_cast<char>(std::tolower(c)));
+            ++i;
+        }
+    }
+    return out;
+}
+
+bool needs_implicit_mul(const Token& prev, const Token& next) {
+    bool prev_is_value = (prev.type == TokenType::NUMBER ||
+                          prev.type == TokenType::RPAREN ||
+                          prev.type == TokenType::IDENT);
+    if (!prev_is_value) return false;
+
+    // If prev is a function name and next is '(', it's a function call, not multiplication
+    OpCode dummy;
+    if (prev.type == TokenType::IDENT && is_function_name(prev.text, dummy) &&
+        next.type == TokenType::LPAREN) {
+        return false;
+    }
+
+    bool next_starts_value = (next.type == TokenType::NUMBER ||
+                              next.type == TokenType::IDENT ||
+                              next.type == TokenType::LPAREN);
+    return next_starts_value;
+}
+
+bool tokenize(const std::string& expr, std::vector<Token>& out_tokens) {
+    std::vector<Token> raw_tokens;
+    size_t i = 0;
+    const size_t n = expr.size();
+
+    while (i < n) {
+        char c = expr[i];
+        if (std::isspace(static_cast<unsigned char>(c))) {
+            ++i;
+            continue;
+        }
+
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') {
+            char* end_ptr = nullptr;
+            double val = std::strtod(expr.c_str() + i, &end_ptr);
+            size_t consumed = static_cast<size_t>(end_ptr - (expr.c_str() + i));
+            if (consumed == 0) return false;
+            raw_tokens.push_back({TokenType::NUMBER, expr.substr(i, consumed), val});
+            i += consumed;
+            continue;
+        }
+
+        if (std::isalpha(static_cast<unsigned char>(c))) {
+            size_t start = i;
+            while (i < n && (std::isalnum(static_cast<unsigned char>(expr[i])) || expr[i] == '_')) {
+                ++i;
+            }
+            std::string ident = expr.substr(start, i - start);
+
+            // Split fused single-letter products like "2xy" -> "2", "x", "y" unless it's a known function/constant
+            OpCode fn_op;
+            if (is_function_name(ident, fn_op) || ident == "pi" || ident == "tau" ||
+                ident == "phi" || ident == "theta" || ident.size() == 1) {
+                raw_tokens.push_back({TokenType::IDENT, ident, 0.0});
+            } else {
+                // Decompose multi-letter variable clusters like "xy" or "ax" into individual single-char tokens
+                for (char ch : ident) {
+                    raw_tokens.push_back({TokenType::IDENT, std::string(1, ch), 0.0});
+                }
+            }
+            continue;
+        }
+
+        switch (c) {
+            case '+': raw_tokens.push_back({TokenType::PLUS, "+", 0.0}); break;
+            case '-': raw_tokens.push_back({TokenType::MINUS, "-", 0.0}); break;
+            case '*': raw_tokens.push_back({TokenType::STAR, "*", 0.0}); break;
+            case '/': raw_tokens.push_back({TokenType::SLASH, "/", 0.0}); break;
+            case '^': raw_tokens.push_back({TokenType::CARET, "^", 0.0}); break;
+            case '(':
+            case '[':
+            case '{': raw_tokens.push_back({TokenType::LPAREN, "(", 0.0}); break;
+            case ')':
+            case ']':
+            case '}': raw_tokens.push_back({TokenType::RPAREN, ")", 0.0}); break;
+            default:
+                return false;
+        }
+        ++i;
+    }
+
+    if (raw_tokens.empty()) return false;
+
+    // Insert implicit multiplication tokens and resolve unary minus/plus
+    for (size_t k = 0; k < raw_tokens.size(); ++k) {
+        if (k > 0 && needs_implicit_mul(raw_tokens[k - 1], raw_tokens[k])) {
+            out_tokens.push_back({TokenType::STAR, "*", 0.0});
+        }
+
+        Token tok = raw_tokens[k];
+        bool is_unary_context = (out_tokens.empty() ||
+                                 out_tokens.back().type == TokenType::LPAREN ||
+                                 out_tokens.back().type == TokenType::PLUS ||
+                                 out_tokens.back().type == TokenType::MINUS ||
+                                 out_tokens.back().type == TokenType::STAR ||
+                                 out_tokens.back().type == TokenType::SLASH ||
+                                 out_tokens.back().type == TokenType::CARET ||
+                                 out_tokens.back().type == TokenType::UNARY_MINUS);
+
+        if (tok.type == TokenType::MINUS && is_unary_context) {
+            tok.type = TokenType::UNARY_MINUS;
+            out_tokens.push_back(tok);
+        } else if (tok.type == TokenType::PLUS && is_unary_context) {
+            // Unary plus is a no-op
+            continue;
+        } else {
+            out_tokens.push_back(tok);
+        }
+    }
+
+    return !out_tokens.empty();
+}
+
+int precedence(const Token& t) {
+    switch (t.type) {
+        case TokenType::PLUS:
+        case TokenType::MINUS:
+            return 1;
+        case TokenType::STAR:
+        case TokenType::SLASH:
+            return 2;
+        case TokenType::UNARY_MINUS:
+            return 3;
+        case TokenType::CARET:
+            return 4;
+        default:
+            return 0;
+    }
+}
+
+bool is_right_associative(const Token& t) {
+    return t.type == TokenType::CARET || t.type == TokenType::UNARY_MINUS;
+}
+
+bool emit_operator(const Token& op_tok, std::vector<Instruction>& bc) {
+    switch (op_tok.type) {
+        case TokenType::PLUS:
+            bc.push_back({OpCode::OP_ADD, 0, 0.0});
+            return true;
+        case TokenType::MINUS:
+            bc.push_back({OpCode::OP_SUB, 0, 0.0});
+            return true;
+        case TokenType::STAR:
+            bc.push_back({OpCode::OP_MUL, 0, 0.0});
+            return true;
+        case TokenType::SLASH:
+            bc.push_back({OpCode::OP_DIV, 0, 0.0});
+            return true;
+        case TokenType::CARET:
+            bc.push_back({OpCode::OP_POW, 0, 0.0});
+            return true;
+        case TokenType::UNARY_MINUS:
+            bc.push_back({OpCode::OP_NEG, 0, 0.0});
+            return true;
+        case TokenType::IDENT: {
+            OpCode fn_op;
+            if (is_function_name(op_tok.text, fn_op)) {
+                bc.push_back({fn_op, 0, 0.0});
+                return true;
+            }
+            return false;
+        }
+        default:
+            return false;
+    }
+}
+
+// Constant folding pass: simplifies static sub-expressions (e.g. 2*pi, sin(0.5)) at compile time
+void fold_constants(std::vector<Instruction>& bc) {
+    std::vector<Instruction> opt;
+    opt.reserve(bc.size());
+
+    for (const auto& inst : bc) {
+        if (inst.op == OpCode::OP_NEG && !opt.empty() && opt.back().op == OpCode::OP_PUSH_CONST) {
+            opt.back().imm = -opt.back().imm;
+            continue;
+        }
+
+        if ((inst.op == OpCode::OP_ADD || inst.op == OpCode::OP_SUB ||
+             inst.op == OpCode::OP_MUL || inst.op == OpCode::OP_DIV ||
+             inst.op == OpCode::OP_POW) &&
+            opt.size() >= 2 &&
+            opt[opt.size() - 2].op == OpCode::OP_PUSH_CONST &&
+            opt[opt.size() - 1].op == OpCode::OP_PUSH_CONST) {
+            double a = opt[opt.size() - 2].imm;
+            double b = opt[opt.size() - 1].imm;
+            double r = 0.0;
+            switch (inst.op) {
+                case OpCode::OP_ADD: r = a + b; break;
+                case OpCode::OP_SUB: r = a - b; break;
+                case OpCode::OP_MUL: r = a * b; break;
+                case OpCode::OP_DIV: r = a / b; break;
+                case OpCode::OP_POW: r = std::pow(a, b); break;
+                default: break;
+            }
+            opt.pop_back();
+            opt.back().imm = r;
+            continue;
+        }
+
+        opt.push_back(inst);
+    }
+
+    bc.swap(opt);
+}
+
+} // namespace
+
+CompiledEquation compile_expression(int id, const std::string& expr_str) {
+    CompiledEquation compiled;
+    compiled.id = id;
+    compiled.raw_expression = expr_str;
+
+    std::string norm = trim_copy(normalize_math_string(expr_str));
+    if (norm.empty()) {
+        return compiled;
+    }
+
+    EquationType target_type = EquationType::EQ_EXPLICIT_Y;
+    std::string parse_target = norm;
+
+    size_t eq_pos = norm.find('=');
+    if (eq_pos != std::string::npos) {
+        // Reject multiple '=' signs
+        if (norm.find('=', eq_pos + 1) != std::string::npos) {
+            return compiled;
+        }
+        std::string lhs = trim_copy(norm.substr(0, eq_pos));
+        std::string rhs = trim_copy(norm.substr(eq_pos + 1));
+        if (lhs.empty() || rhs.empty()) {
+            return compiled;
+        }
+
+        if (lhs == "y" || lhs == "f(x)" || lhs == "g(x)" || lhs == "h(x)") {
+            target_type = EquationType::EQ_EXPLICIT_Y;
+            parse_target = rhs;
+        } else if (lhs == "r" || lhs == "r(theta)") {
+            target_type = EquationType::EQ_POLAR;
+            parse_target = rhs;
+        } else {
+            target_type = EquationType::EQ_IMPLICIT;
+            parse_target = "(" + lhs + ")-(" + rhs + ")";
+        }
+    }
+
+    std::vector<Token> tokens;
+    if (!tokenize(parse_target, tokens)) {
+        return compiled;
+    }
+
+    std::vector<Token> op_stack;
+    std::vector<Instruction> bc;
+    int expected_operands = 1;
+
+    for (const auto& tok : tokens) {
+        if (tok.type == TokenType::NUMBER) {
+            bc.push_back({OpCode::OP_PUSH_CONST, 0, tok.number_val});
+            expected_operands -= 1;
+        } else if (tok.type == TokenType::IDENT) {
+            OpCode fn_op;
+            if (is_function_name(tok.text, fn_op)) {
+                op_stack.push_back(tok);
+            } else if (tok.text == "x") {
+                bc.push_back({OpCode::OP_PUSH_X, 0, 0.0});
+                compiled.uses_x = true;
+                expected_operands -= 1;
+            } else if (tok.text == "y") {
+                bc.push_back({OpCode::OP_PUSH_Y, 0, 0.0});
+                compiled.uses_y = true;
+                expected_operands -= 1;
+            } else if (tok.text == "theta" || tok.text == "t") {
+                bc.push_back({OpCode::OP_PUSH_T, 0, 0.0});
+                compiled.uses_t = true;
+                expected_operands -= 1;
+            } else if (tok.text == "pi") {
+                bc.push_back({OpCode::OP_PUSH_CONST, 0, 3.14159265358979323846});
+                expected_operands -= 1;
+            } else if (tok.text == "tau") {
+                bc.push_back({OpCode::OP_PUSH_CONST, 0, 6.28318530717958647692});
+                expected_operands -= 1;
+            } else if (tok.text == "e") {
+                bc.push_back({OpCode::OP_PUSH_CONST, 0, 2.71828182845904523536});
+                expected_operands -= 1;
+            } else if (tok.text == "phi") {
+                bc.push_back({OpCode::OP_PUSH_CONST, 0, 1.61803398874989484820});
+                expected_operands -= 1;
+            } else if (tok.text.size() == 1 && tok.text[0] >= 'a' && tok.text[0] <= 'z') {
+                uint8_t idx = static_cast<uint8_t>(tok.text[0] - 'a');
+                bc.push_back({OpCode::OP_PUSH_PARAM, idx, 0.0});
+                expected_operands -= 1;
+            } else {
+                return compiled;
+            }
+        } else if (tok.type == TokenType::LPAREN) {
+            op_stack.push_back(tok);
+        } else if (tok.type == TokenType::RPAREN) {
+            bool found_lparen = false;
+            while (!op_stack.empty()) {
+                Token top = op_stack.back();
+                op_stack.pop_back();
+                if (top.type == TokenType::LPAREN) {
+                    found_lparen = true;
+                    break;
+                }
+                if (!emit_operator(top, bc)) return compiled;
+            }
+            if (!found_lparen) return compiled;
+
+            // If token before '(' was a function name, emit the function opcode
+            if (!op_stack.empty() && op_stack.back().type == TokenType::IDENT) {
+                Token fn_tok = op_stack.back();
+                op_stack.pop_back();
+                if (!emit_operator(fn_tok, bc)) return compiled;
+            }
+        } else {
+            // Binary or unary operator
+            if (tok.type != TokenType::UNARY_MINUS) {
+                expected_operands += 1;
+            }
+            int p1 = precedence(tok);
+            bool right_assoc = is_right_associative(tok);
+
+            while (!op_stack.empty()) {
+                const Token& top = op_stack.back();
+                if (top.type == TokenType::LPAREN) break;
+
+                OpCode dummy;
+                bool top_is_func = (top.type == TokenType::IDENT && is_function_name(top.text, dummy));
+                int p2 = precedence(top);
+
+                if (top_is_func || p2 > p1 || (p2 == p1 && !right_assoc)) {
+                    Token popped = op_stack.back();
+                    op_stack.pop_back();
+                    if (!emit_operator(popped, bc)) return compiled;
+                } else {
+                    break;
+                }
+            }
+            op_stack.push_back(tok);
+        }
+    }
+
+    while (!op_stack.empty()) {
+        Token top = op_stack.back();
+        op_stack.pop_back();
+        if (top.type == TokenType::LPAREN || top.type == TokenType::RPAREN) {
+            return compiled;
+        }
+        if (!emit_operator(top, bc)) return compiled;
+    }
+
+    if (expected_operands != 0 || bc.empty()) {
+        return compiled;
+    }
+
+    fold_constants(bc);
+
+    // If user wrote "y = x + y" (y on RHS too), promote to implicit F(x, y) = y - (RHS) = 0
+    if (target_type == EquationType::EQ_EXPLICIT_Y && compiled.uses_y) {
+        if (eq_pos != std::string::npos) {
+            // Re-compile as full implicit (LHS) - (RHS)
+            return compile_expression(id, "(" + norm.substr(0, eq_pos) + ")-(" + norm.substr(eq_pos + 1) + ")=0");
+        } else {
+            target_type = EquationType::EQ_IMPLICIT;
+        }
+    }
+
+    if (target_type == EquationType::EQ_EXPLICIT_Y && compiled.uses_t && !compiled.uses_x) {
+        target_type = EquationType::EQ_POLAR;
+    }
+
+    compiled.type = target_type;
+    compiled.bytecode = std::move(bc);
+    return compiled;
+}
+
+} // namespace eigenplot
