@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import { cn } from '@/lib/utils'
+import { FlipText } from '@/components/block/flip-text'
 
 export const Logo = ({
   className,
@@ -17,9 +18,9 @@ export const Logo = ({
         className="size-8 shrink-0 rounded-lg object-contain"
         priority
       />
-      <span className="text-base font-bold tracking-wider text-foreground">
+      <FlipText className="text-base font-bold tracking-wider text-foreground">
         EIGENPLOT
-      </span>
+      </FlipText>
     </span>
   )
 }
