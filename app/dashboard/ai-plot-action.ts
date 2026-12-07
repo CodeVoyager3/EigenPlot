@@ -1,0 +1,169 @@
+'use server';
+
+export interface AIPlotResult {
+    equations: string[];
+    summary: string;
+}
+
+const SYSTEM_PROMPT = `You are the mathematical expression compiler for EigenPlot, a C++20/WebAssembly graphing engine.
+Convert the user's natural-language request into 1 to 4 valid EigenPlot expressions.
+
+Supported EigenPlot C++ Engine Grammars:
+1. Explicit functions of x: "y = exp(-0.15*x) * sin(2.5*x)" or "sin(x)/x"
+2. Implicit relations in x and y: "(x^2 + y^2 - 4)^3 = x^2 * y^3" or "x^2/16 + y^2/9 = 1"
+3. Polar curves in theta: "r = 4 * cos(5 * theta)"
+4. 1D ODE Slope Fields: "dy/dx = x - y" or "y' = sin(x) * cos(y)"
+5. 2D Autonomous Vector Fields / RK45 Phase Portraits: "vec(-y, x - 0.3*y)"
+
+Rules:
+- Use standard ASCII functions: sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, exp, ln, log10, sqrt, cbrt, abs, floor, ceil, sign.
+- Constants: pi, e, tau, phi.
+- Return strictly valid JSON with keys: {"equations": ["..."], "summary": "Short 1-sentence description"}.`;
+
+function fallbackSemanticPlot(prompt: string): AIPlotResult {
+    const q = prompt.toLowerCase().trim();
+
+    if (q.includes('pendulum') || q.includes('phase portrait') || q.includes('van der pol')) {
+        if (q.includes('van der pol')) {
+            return {
+                equations: ['vec(y, (1 - x^2) * y - x)'],
+                summary: 'Van der Pol oscillator limit-cycle phase portrait integrated with RK45.',
+            };
+        }
+        return {
+            equations: ['vec(y, -sin(x) - 0.25*y)'],
+            summary: 'Damped nonlinear pendulum phase portrait with RK45 streamlines.',
+        };
+    }
+
+    if (q.includes('predator') || q.includes('lotka') || q.includes('volterra')) {
+        return {
+            equations: ['vec(x * (1.5 - 0.5*y), y * (-1 + 0.5*x))'],
+            summary: 'Lotka-Volterra predator-prey autonomous vector field.',
+        };
+    }
+
+    if (q.includes('vector field') || q.includes('slope field') || q.includes('direction field') || q.includes('differential')) {
+        return {
+            equations: ['dy/dx = sin(x) - 0.4*y', 'vec(-y, x)'],
+            summary: 'Direction field with RK45 integral curves.',
+        };
+    }
+
+    if (q.includes('heart')) {
+        return {
+            equations: ['(x^2 + y^2 - 4)^3 = 4 * x^2 * y^3'],
+            summary: 'Implicit algebraic heart curve rendered via Interval Quadtree Marching Squares.',
+        };
+    }
+
+    if (q.includes('damped') || q.includes('harmonic') || q.includes('envelope') || q.includes('decay')) {
+        return {
+            equations: [
+                'y = 4 * exp(-0.2*abs(x)) * sin(2.5*x)',
+                'y = 4 * exp(-0.2*abs(x))',
+                'y = -4 * exp(-0.2*abs(x))',
+            ],
+            summary: 'Underdamped harmonic oscillator with upper and lower exponential decay envelopes.',
+        };
+    }
+
+    if (q.includes('rose') || q.includes('polar') || q.includes('spiral') || q.includes('cardioid')) {
+        if (q.includes('cardioid')) {
+            return {
+                equations: ['r = 3 * (1 - cos(theta))'],
+                summary: 'Polar cardioid curve.',
+            };
+        }
+        return {
+            equations: ['r = 5 * cos(5 * theta)'],
+            summary: '5-petal polar rose curve.',
+        };
+    }
+
+    if (q.includes('fourier') || q.includes('square wave')) {
+        return {
+            equations: [
+                'y = (4/pi) * (sin(x) + sin(3*x)/3 + sin(5*x)/5 + sin(7*x)/7)',
+                'y = (4/pi) * sin(x)',
+            ],
+            summary: '4-term Fourier series approximation of a square wave alongside its fundamental harmonic.',
+        };
+    }
+
+    if (q.includes('lemniscate') || q.includes('infinity') || q.includes('cassini')) {
+        return {
+            equations: ['(x^2 + y^2)^2 = 18 * (x^2 - y^2)'],
+            summary: 'Lemniscate of Bernoulli implicit curve.',
+        };
+    }
+
+    if (q.includes('gaussian') || q.includes('normal') || q.includes('bell')) {
+        return {
+            equations: [
+                'y = 4 * exp(-0.5 * x^2)',
+                'y = -4 * x * exp(-0.5 * x^2)',
+            ],
+            summary: 'Gaussian bell curve and its first derivative.',
+        };
+    }
+
+    // If the user typed a direct math expression in the AI bar, plot it directly
+    return {
+        equations: [prompt.trim()],
+        summary: `Plotted ${prompt.trim()}.`,
+    };
+}
+
+export async function generateEquationsFromPrompt(prompt: string): Promise<AIPlotResult> {
+    const trimmed = prompt.trim();
+    if (!trimmed) {
+        return { equations: [], summary: '' };
+    }
+
+    const apiKey = process.env.GROQ_API_KEY;
+    if (!apiKey) {
+        return fallbackSemanticPlot(trimmed);
+    }
+
+    try {
+        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+                temperature: 0.15,
+                response_format: { type: 'json_object' },
+                messages: [
+                    { role: 'system', content: SYSTEM_PROMPT },
+                    { role: 'user', content: trimmed },
+                ],
+            }),
+        });
+
+        if (!response.ok) {
+            return fallbackSemanticPlot(trimmed);
+        }
+
+        const data = await response.json();
+        const content = data?.choices?.[0]?.message?.content;
+        if (!content) {
+            return fallbackSemanticPlot(trimmed);
+        }
+
+        const parsed = JSON.parse(content) as Partial<AIPlotResult>;
+        if (Array.isArray(parsed.equations) && parsed.equations.length > 0) {
+            return {
+                equations: parsed.equations.map((e) => String(e).trim()).filter(Boolean),
+                summary: parsed.summary || 'Generated expressions with Groq AI.',
+            };
+        }
+    } catch (err) {
+        console.warn('[EigenPlot AI] Falling back to built-in semantic math parser:', err);
+    }
+
+    return fallbackSemanticPlot(trimmed);
+}

@@ -46,9 +46,11 @@ struct Instruction {
 
 enum class EquationType : int {
     EQ_INVALID = 0,
-    EQ_EXPLICIT_Y = 1, // y = f(x) or bare f(x)
-    EQ_IMPLICIT = 2,   // F(x, y) = 0
-    EQ_POLAR = 3       // r = f(theta)
+    EQ_EXPLICIT_Y = 1,   // y = f(x) or bare f(x)
+    EQ_IMPLICIT = 2,     // F(x, y) = 0
+    EQ_POLAR = 3,        // r = f(theta)
+    EQ_SLOPE_FIELD = 4,  // dy/dx = f(x, y) or y' = f(x, y)
+    EQ_VECTOR_FIELD = 5  // vec(P(x, y), Q(x, y)) or [P(x, y), Q(x, y)]
 };
 
 struct Interval {
@@ -82,7 +84,8 @@ struct CompiledEquation {
     int id = -1;
     EquationType type = EquationType::EQ_INVALID;
     std::string raw_expression;
-    std::vector<Instruction> bytecode;
+    std::vector<Instruction> bytecode;   // Primary expression (or P(x, y) for 2D vector fields)
+    std::vector<Instruction> bytecode_q; // Secondary expression Q(x, y) for 2D vector fields
     bool uses_x = false;
     bool uses_y = false;
     bool uses_t = false;
@@ -165,6 +168,14 @@ void find_curve_intersections(
 
 // Implicit Quadtree Marching Squares Solver (implicit_quadtree.cpp)
 void sample_implicit_quadtree(
+    const CompiledEquation& eq,
+    const Viewport& vp,
+    const double* params,
+    std::vector<float>& out_segments
+);
+
+// RK45 ODE & Vector Field Streamline Solver (vector_field.cpp)
+void sample_vector_field(
     const CompiledEquation& eq,
     const Viewport& vp,
     const double* params,

@@ -92,6 +92,10 @@ int engine_sample_equation(
         case eigenplot::EquationType::EQ_POLAR:
             eigenplot::sample_polar_curve(eq, vp, g_params, g_vertex_buffer);
             break;
+        case eigenplot::EquationType::EQ_SLOPE_FIELD:
+        case eigenplot::EquationType::EQ_VECTOR_FIELD:
+            eigenplot::sample_vector_field(eq, vp, g_params, g_vertex_buffer);
+            break;
         default:
             break;
     }

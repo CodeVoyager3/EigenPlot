@@ -12,6 +12,7 @@ emcc \
   "${SCRIPT_DIR}/src/parser.cpp" \
   "${SCRIPT_DIR}/src/vm.cpp" \
   "${SCRIPT_DIR}/src/implicit_quadtree.cpp" \
+  "${SCRIPT_DIR}/src/vector_field.cpp" \
   "${SCRIPT_DIR}/src/wasm_api.cpp" \
   -I"${SCRIPT_DIR}/src" \
   -std=c++20 -O3 -flto -msimd128 -fno-exceptions -fno-rtti \

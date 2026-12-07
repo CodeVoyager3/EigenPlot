@@ -17,6 +17,7 @@ import {
     updateEquationColorAction,
     updateProjectViewportAction,
 } from '@/app/dashboard/[projectId]/actions';
+import { decodeGraphState } from '@/lib/graph-share';
 
 export interface Equation {
     id: string;
@@ -90,6 +91,27 @@ export function GraphProvider({
     useEffect(() => {
         viewportRef.current = viewport;
     }, [viewport]);
+
+    useEffect(() => {
+        if (projectId || initialEquations.length > 0 || typeof window === 'undefined') {
+            return;
+        }
+        const token = new URLSearchParams(window.location.search).get('s');
+        if (!token) return;
+
+        let active = true;
+        decodeGraphState(token).then((decoded) => {
+            if (!active || !decoded) return;
+            if (decoded.equations.length > 0) {
+                setEquations(decoded.equations);
+            }
+            viewportRef.current = decoded.viewport;
+            setViewportState(decoded.viewport);
+        });
+        return () => {
+            active = false;
+        };
+    }, [projectId, initialEquations.length]);
 
     const scheduleViewportPersist = useCallback(
         (vp: Viewport) => {

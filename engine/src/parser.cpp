@@ -65,41 +65,29 @@ std::string trim_copy(const std::string& str) {
     return str.substr(first, last - first);
 }
 
-// Normalize Unicode symbols like '²', '³', '·', '−', 'π' so expressions copied from HeroGraphPreview work natively
 std::string normalize_math_string(const std::string& raw) {
     std::string out;
     out.reserve(raw.size() * 2);
     for (size_t i = 0; i < raw.size();) {
         unsigned char c = static_cast<unsigned char>(raw[i]);
-        // UTF-8 superscript 2 (0xC2 0xB2)
         if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB2) {
             out += "^2";
             i += 2;
-        }
-        // UTF-8 superscript 3 (0xC2 0xB3)
-        else if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB3) {
+        } else if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB3) {
             out += "^3";
             i += 2;
-        }
-        // UTF-8 middle dot '·' (0xC2 0xB7)
-        else if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB7) {
+        } else if (c == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB7) {
             out += "*";
             i += 2;
-        }
-        // UTF-8 pi 'π' (0xCF 0x80)
-        else if (c == 0xCF && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0x80) {
+        } else if (c == 0xCF && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0x80) {
             out += "pi";
             i += 2;
-        }
-        // UTF-8 theta 'θ' (0xCE 0xB8)
-        else if (c == 0xCE && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB8) {
+        } else if (c == 0xCE && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xB8) {
             out += "theta";
             i += 2;
-        }
-        // UTF-8 minus '−' (0xE2 0x88 0x92)
-        else if (c == 0xE2 && i + 2 < raw.size() &&
-                 static_cast<unsigned char>(raw[i + 1]) == 0x88 &&
-                 static_cast<unsigned char>(raw[i + 2]) == 0x92) {
+        } else if (c == 0xE2 && i + 2 < raw.size() &&
+                   static_cast<unsigned char>(raw[i + 1]) == 0x88 &&
+                   static_cast<unsigned char>(raw[i + 2]) == 0x92) {
             out += "-";
             i += 3;
         } else {
@@ -116,7 +104,6 @@ bool needs_implicit_mul(const Token& prev, const Token& next) {
                           prev.type == TokenType::IDENT);
     if (!prev_is_value) return false;
 
-    // If prev is a function name and next is '(', it's a function call, not multiplication
     OpCode dummy;
     if (prev.type == TokenType::IDENT && is_function_name(prev.text, dummy) &&
         next.type == TokenType::LPAREN) {
@@ -158,13 +145,11 @@ bool tokenize(const std::string& expr, std::vector<Token>& out_tokens) {
             }
             std::string ident = expr.substr(start, i - start);
 
-            // Split fused single-letter products like "2xy" -> "2", "x", "y" unless it's a known function/constant
             OpCode fn_op;
             if (is_function_name(ident, fn_op) || ident == "pi" || ident == "tau" ||
                 ident == "phi" || ident == "theta" || ident.size() == 1) {
                 raw_tokens.push_back({TokenType::IDENT, ident, 0.0});
             } else {
-                // Decompose multi-letter variable clusters like "xy" or "ax" into individual single-char tokens
                 for (char ch : ident) {
                     raw_tokens.push_back({TokenType::IDENT, std::string(1, ch), 0.0});
                 }
@@ -192,7 +177,6 @@ bool tokenize(const std::string& expr, std::vector<Token>& out_tokens) {
 
     if (raw_tokens.empty()) return false;
 
-    // Insert implicit multiplication tokens and resolve unary minus/plus
     for (size_t k = 0; k < raw_tokens.size(); ++k) {
         if (k > 0 && needs_implicit_mul(raw_tokens[k - 1], raw_tokens[k])) {
             out_tokens.push_back({TokenType::STAR, "*", 0.0});
@@ -212,7 +196,6 @@ bool tokenize(const std::string& expr, std::vector<Token>& out_tokens) {
             tok.type = TokenType::UNARY_MINUS;
             out_tokens.push_back(tok);
         } else if (tok.type == TokenType::PLUS && is_unary_context) {
-            // Unary plus is a no-op
             continue;
         } else {
             out_tokens.push_back(tok);
@@ -276,7 +259,6 @@ bool emit_operator(const Token& op_tok, std::vector<Instruction>& bc) {
     }
 }
 
-// Constant folding pass: simplifies static sub-expressions (e.g. 2*pi, sin(0.5)) at compile time
 void fold_constants(std::vector<Instruction>& bc) {
     std::vector<Instruction> opt;
     opt.reserve(bc.size());
@@ -315,48 +297,16 @@ void fold_constants(std::vector<Instruction>& bc) {
     bc.swap(opt);
 }
 
-} // namespace
-
-CompiledEquation compile_expression(int id, const std::string& expr_str) {
-    CompiledEquation compiled;
-    compiled.id = id;
-    compiled.raw_expression = expr_str;
-
-    std::string norm = trim_copy(normalize_math_string(expr_str));
-    if (norm.empty()) {
-        return compiled;
-    }
-
-    EquationType target_type = EquationType::EQ_EXPLICIT_Y;
-    std::string parse_target = norm;
-
-    size_t eq_pos = norm.find('=');
-    if (eq_pos != std::string::npos) {
-        // Reject multiple '=' signs
-        if (norm.find('=', eq_pos + 1) != std::string::npos) {
-            return compiled;
-        }
-        std::string lhs = trim_copy(norm.substr(0, eq_pos));
-        std::string rhs = trim_copy(norm.substr(eq_pos + 1));
-        if (lhs.empty() || rhs.empty()) {
-            return compiled;
-        }
-
-        if (lhs == "y" || lhs == "f(x)" || lhs == "g(x)" || lhs == "h(x)") {
-            target_type = EquationType::EQ_EXPLICIT_Y;
-            parse_target = rhs;
-        } else if (lhs == "r" || lhs == "r(theta)") {
-            target_type = EquationType::EQ_POLAR;
-            parse_target = rhs;
-        } else {
-            target_type = EquationType::EQ_IMPLICIT;
-            parse_target = "(" + lhs + ")-(" + rhs + ")";
-        }
-    }
-
+bool compile_single_formula(
+    const std::string& formula,
+    std::vector<Instruction>& out_bc,
+    bool& uses_x,
+    bool& uses_y,
+    bool& uses_t
+) {
     std::vector<Token> tokens;
-    if (!tokenize(parse_target, tokens)) {
-        return compiled;
+    if (!tokenize(formula, tokens)) {
+        return false;
     }
 
     std::vector<Token> op_stack;
@@ -373,15 +323,15 @@ CompiledEquation compile_expression(int id, const std::string& expr_str) {
                 op_stack.push_back(tok);
             } else if (tok.text == "x") {
                 bc.push_back({OpCode::OP_PUSH_X, 0, 0.0});
-                compiled.uses_x = true;
+                uses_x = true;
                 expected_operands -= 1;
             } else if (tok.text == "y") {
                 bc.push_back({OpCode::OP_PUSH_Y, 0, 0.0});
-                compiled.uses_y = true;
+                uses_y = true;
                 expected_operands -= 1;
             } else if (tok.text == "theta" || tok.text == "t") {
                 bc.push_back({OpCode::OP_PUSH_T, 0, 0.0});
-                compiled.uses_t = true;
+                uses_t = true;
                 expected_operands -= 1;
             } else if (tok.text == "pi") {
                 bc.push_back({OpCode::OP_PUSH_CONST, 0, 3.14159265358979323846});
@@ -400,7 +350,7 @@ CompiledEquation compile_expression(int id, const std::string& expr_str) {
                 bc.push_back({OpCode::OP_PUSH_PARAM, idx, 0.0});
                 expected_operands -= 1;
             } else {
-                return compiled;
+                return false;
             }
         } else if (tok.type == TokenType::LPAREN) {
             op_stack.push_back(tok);
@@ -413,18 +363,16 @@ CompiledEquation compile_expression(int id, const std::string& expr_str) {
                     found_lparen = true;
                     break;
                 }
-                if (!emit_operator(top, bc)) return compiled;
+                if (!emit_operator(top, bc)) return false;
             }
-            if (!found_lparen) return compiled;
+            if (!found_lparen) return false;
 
-            // If token before '(' was a function name, emit the function opcode
             if (!op_stack.empty() && op_stack.back().type == TokenType::IDENT) {
                 Token fn_tok = op_stack.back();
                 op_stack.pop_back();
-                if (!emit_operator(fn_tok, bc)) return compiled;
+                if (!emit_operator(fn_tok, bc)) return false;
             }
         } else {
-            // Binary or unary operator
             if (tok.type != TokenType::UNARY_MINUS) {
                 expected_operands += 1;
             }
@@ -442,7 +390,7 @@ CompiledEquation compile_expression(int id, const std::string& expr_str) {
                 if (top_is_func || p2 > p1 || (p2 == p1 && !right_assoc)) {
                     Token popped = op_stack.back();
                     op_stack.pop_back();
-                    if (!emit_operator(popped, bc)) return compiled;
+                    if (!emit_operator(popped, bc)) return false;
                 } else {
                     break;
                 }
@@ -455,22 +403,129 @@ CompiledEquation compile_expression(int id, const std::string& expr_str) {
         Token top = op_stack.back();
         op_stack.pop_back();
         if (top.type == TokenType::LPAREN || top.type == TokenType::RPAREN) {
-            return compiled;
+            return false;
         }
-        if (!emit_operator(top, bc)) return compiled;
+        if (!emit_operator(top, bc)) return false;
     }
 
     if (expected_operands != 0 || bc.empty()) {
-        return compiled;
+        return false;
     }
 
     fold_constants(bc);
+    out_bc = std::move(bc);
+    return true;
+}
+
+// Check if expression is a 2D vector field: "vec(P, Q)", "field(P, Q)", or "[P, Q]"
+bool try_split_vector_field(const std::string& norm, std::string& out_p, std::string& out_q) {
+    std::string inner;
+    if (norm.rfind("vec(", 0) == 0 && norm.back() == ')') {
+        inner = trim_copy(norm.substr(4, norm.size() - 5));
+    } else if (norm.rfind("field(", 0) == 0 && norm.back() == ')') {
+        inner = trim_copy(norm.substr(6, norm.size() - 7));
+    } else if (norm.size() >= 5 && norm.front() == '[' && norm.back() == ']') {
+        inner = trim_copy(norm.substr(1, norm.size() - 2));
+    } else {
+        return false;
+    }
+
+    int depth = 0;
+    size_t comma_pos = std::string::npos;
+    for (size_t i = 0; i < inner.size(); ++i) {
+        char c = inner[i];
+        if (c == '(' || c == '[' || c == '{') ++depth;
+        else if (c == ')' || c == ']' || c == '}') --depth;
+        else if (c == ',' && depth == 0) {
+            if (comma_pos != std::string::npos) return false; // More than 2 components
+            comma_pos = i;
+        }
+    }
+
+    if (comma_pos == std::string::npos) return false;
+    out_p = trim_copy(inner.substr(0, comma_pos));
+    out_q = trim_copy(inner.substr(comma_pos + 1));
+    return !out_p.empty() && !out_q.empty();
+}
+
+} // namespace
+
+CompiledEquation compile_expression(int id, const std::string& expr_str) {
+    CompiledEquation compiled;
+    compiled.id = id;
+    compiled.raw_expression = expr_str;
+
+    std::string norm = trim_copy(normalize_math_string(expr_str));
+    if (norm.empty()) {
+        return compiled;
+    }
+
+    // 1. Check 2D vector field syntax: vec(P(x,y), Q(x,y)), field(P, Q), or [P, Q]
+    std::string vec_p, vec_q;
+    if (try_split_vector_field(norm, vec_p, vec_q)) {
+        if (compile_single_formula(vec_p, compiled.bytecode, compiled.uses_x, compiled.uses_y, compiled.uses_t) &&
+            compile_single_formula(vec_q, compiled.bytecode_q, compiled.uses_x, compiled.uses_y, compiled.uses_t)) {
+            compiled.type = EquationType::EQ_VECTOR_FIELD;
+        }
+        return compiled;
+    }
+
+    EquationType target_type = EquationType::EQ_EXPLICIT_Y;
+    std::string parse_target = norm;
+
+    size_t eq_pos = norm.find('=');
+    if (eq_pos != std::string::npos) {
+        if (norm.find('=', eq_pos + 1) != std::string::npos) {
+            return compiled;
+        }
+        std::string lhs = trim_copy(norm.substr(0, eq_pos));
+        std::string rhs = trim_copy(norm.substr(eq_pos + 1));
+        if (lhs.empty() || rhs.empty()) {
+            return compiled;
+        }
+
+        if (lhs == "dy/dx" || lhs == "y'" || lhs == "dy/dt") {
+            target_type = EquationType::EQ_SLOPE_FIELD;
+            parse_target = rhs;
+        } else if (lhs == "y" || lhs == "f(x)" || lhs == "g(x)" || lhs == "h(x)") {
+            target_type = EquationType::EQ_EXPLICIT_Y;
+            parse_target = rhs;
+        } else if (lhs == "r" || lhs == "r(theta)") {
+            target_type = EquationType::EQ_POLAR;
+            parse_target = rhs;
+        } else {
+            target_type = EquationType::EQ_IMPLICIT;
+            parse_target = "(" + lhs + ")-(" + rhs + ")";
+        }
+    }
+
+    if (!compile_single_formula(
+            parse_target,
+            compiled.bytecode,
+            compiled.uses_x,
+            compiled.uses_y,
+            compiled.uses_t
+        )) {
+        return compiled;
+    }
 
     // If user wrote "y = x + y" (y on RHS too), promote to implicit F(x, y) = y - (RHS) = 0
     if (target_type == EquationType::EQ_EXPLICIT_Y && compiled.uses_y) {
         if (eq_pos != std::string::npos) {
-            // Re-compile as full implicit (LHS) - (RHS)
-            return compile_expression(id, "(" + norm.substr(0, eq_pos) + ")-(" + norm.substr(eq_pos + 1) + ")=0");
+            std::string lhs = trim_copy(norm.substr(0, eq_pos));
+            std::string rhs = trim_copy(norm.substr(eq_pos + 1));
+            std::string imp_formula = "(" + lhs + ")-(" + rhs + ")";
+            compiled.bytecode.clear();
+            if (!compile_single_formula(
+                    imp_formula,
+                    compiled.bytecode,
+                    compiled.uses_x,
+                    compiled.uses_y,
+                    compiled.uses_t
+                )) {
+                return compiled;
+            }
+            target_type = EquationType::EQ_IMPLICIT;
         } else {
             target_type = EquationType::EQ_IMPLICIT;
         }
@@ -481,7 +536,6 @@ CompiledEquation compile_expression(int id, const std::string& expr_str) {
     }
 
     compiled.type = target_type;
-    compiled.bytecode = std::move(bc);
     return compiled;
 }
 
