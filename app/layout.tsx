@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   title: "EigenPlot — AI-Powered Mathematical Graphing & Analysis",
   description:
     "Plot functions, implicit curves, and vector fields at 60fps with natural language math input and real-time analysis.",
+  icons: {
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({
