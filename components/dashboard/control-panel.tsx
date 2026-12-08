@@ -1,8 +1,17 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Keyboard, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+    Eye,
+    EyeOff,
+    Keyboard,
+    Loader2,
+    Plus,
+    Sparkles,
+    Trash2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import {
     Tooltip,
     TooltipContent,
@@ -15,6 +24,7 @@ import {
     ScientificKeypad,
     type KeypadToken,
 } from '@/components/dashboard/scientific-keypad';
+import CountUp from '@/components/CountUp';
 import { cn } from '@/lib/utils';
 
 const QUICK_PROMPTS = [
@@ -36,11 +46,14 @@ const COLORS = [
 export function ControlPanel() {
     const {
         equations,
+        isFullscreen,
         addEquation,
         removeEquation,
         updateEquation,
         updateEquationColor,
         toggleVisibility,
+        toggleAllVisibility,
+        clearEquations,
     } = useGraph();
 
     const inputRef = useRef<HTMLInputElement>(null);
@@ -183,52 +196,113 @@ export function ControlPanel() {
           ? 0
           : null;
 
+    const anyVisible = equations.some((eq) => eq.visible);
+
     return (
-        <aside className="relative z-20 ml-24 flex h-full w-96 flex-col bg-transparent dark:border-border dark:bg-black/20 md:w-md">
-            {/* Header */}
-            <div className="flex items-center justify-between p-6 pb-2">
-                <div className="w-8" aria-hidden="true" />
-                <h2 className="text-center text-lg font-semibold tracking-tight text-gray-900 dark:text-foreground">
-                    Expressions
-                </h2>
+        <aside
+            aria-label="Expressions and AI prompt panel"
+            aria-hidden={isFullscreen || undefined}
+            className={cn(
+                'relative z-20 flex h-full shrink-0 flex-col overflow-hidden border-r border-border bg-card/50 backdrop-blur-md transition-all duration-200 ease-out motion-reduce:transition-none',
+                isFullscreen
+                    ? 'w-0 border-r-0 opacity-0 pointer-events-none'
+                    : 'w-84 sm:w-96 md:w-[400px]'
+            )}
+        >
+            {/* Attached Header */}
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-border/60 px-4">
+                <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold tracking-tight text-foreground">
+                        Expressions
+                    </h2>
+                    <Badge variant="secondary" className="rounded-full px-2 py-0.5 text-[11px] tabular-nums">
+                        <CountUp to={equations.length} duration={0.4} trigger="load" />
+                    </Badge>
+                </div>
+
                 <TooltipProvider>
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Toggle scientific calculator keypad"
-                                aria-pressed={isKeypadOpen}
-                                onClick={toggleKeypad}
-                                className={cn(
-                                    'h-8 w-8 rounded-lg',
-                                    isKeypadOpen
-                                        ? 'bg-primary/10 text-primary'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                )}
-                            >
-                                <Keyboard className="h-4 w-4" aria-hidden="true" />
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                            <p>{isKeypadOpen ? 'Hide keypad' : 'Scientific keypad'}</p>
-                        </TooltipContent>
-                    </Tooltip>
+                    <div className="flex items-center gap-1">
+                        {equations.length > 0 && (
+                            <>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={anyVisible ? 'Hide all equations' : 'Show all equations'}
+                                            onClick={() => void toggleAllVisibility()}
+                                            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
+                                        >
+                                            {anyVisible ? (
+                                                <Eye className="h-4 w-4" aria-hidden="true" />
+                                            ) : (
+                                                <EyeOff className="h-4 w-4" aria-hidden="true" />
+                                            )}
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        <p>{anyVisible ? 'Hide all' : 'Show all'}</p>
+                                    </TooltipContent>
+                                </Tooltip>
+
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label="Clear all equations"
+                                            onClick={() => void clearEquations()}
+                                            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-destructive"
+                                        >
+                                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        <p>Clear all</p>
+                                    </TooltipContent>
+                                </Tooltip>
+                            </>
+                        )}
+
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Toggle scientific calculator keypad"
+                                    aria-pressed={isKeypadOpen}
+                                    onClick={toggleKeypad}
+                                    className={cn(
+                                        'h-8 w-8 rounded-lg',
+                                        isKeypadOpen
+                                            ? 'bg-primary/10 text-primary'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    )}
+                                >
+                                    <Keyboard className="h-4 w-4" aria-hidden="true" />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                <p>{isKeypadOpen ? 'Hide keypad' : 'Scientific keypad'}</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </div>
                 </TooltipProvider>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 pb-4">
-                {/* AI Input */}
-                <div className="group relative mt-2">
-                    <div className="absolute -inset-0.5 rounded-xl bg-linear-to-r from-blue-400 via-purple-400 to-indigo-400 opacity-30 blur-sm transition duration-500 group-hover:opacity-60" />
-                    <div className="relative flex items-center rounded-xl border border-blue-100 bg-white p-1 shadow-sm dark:border-white/5 dark:bg-card">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
+                {/* AI Prompt Section (Attached inside the left dock) */}
+                <div className="space-y-2.5 rounded-2xl border border-border/70 bg-background/80 p-3 shadow-2xs">
+                    <div className="flex items-center gap-2">
                         <button
                             type="button"
                             onClick={handleAIPrompt}
                             disabled={isGenerating}
                             aria-label="Generate plot with AI"
-                            className="cursor-pointer pl-3 pr-2 text-blue-500 hover:text-blue-600 disabled:opacity-50"
+                            className="cursor-pointer text-primary hover:opacity-80 disabled:opacity-50"
                         >
                             {isGenerating ? (
                                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -242,46 +316,46 @@ export function ControlPanel() {
                             disabled={isGenerating}
                             type="text"
                             placeholder="Ask EigenPlot (e.g. pendulum phase portrait)..."
-                            className="h-10 flex-1 border-none bg-transparent text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none disabled:opacity-60 dark:text-foreground dark:placeholder:text-muted-foreground/70"
+                            className="h-8 flex-1 border-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none disabled:opacity-60"
                         />
                     </div>
-                </div>
 
-                {/* Quick Preset Chips for C++/WASM Solvers */}
-                <div className="flex flex-wrap gap-1.5">
-                    {QUICK_PROMPTS.map((preset) => (
-                        <button
-                            key={preset.label}
-                            type="button"
-                            disabled={isGenerating}
-                            onClick={() => void runPrompt(preset.prompt)}
-                            className="cursor-pointer rounded-full border border-gray-200 bg-white/70 px-2.5 py-1 text-[11px] font-medium text-gray-600 transition-colors hover:border-blue-400 hover:text-blue-600 dark:border-white/10 dark:bg-muted/40 dark:text-muted-foreground dark:hover:text-primary"
-                        >
-                            {preset.label}
-                        </button>
-                    ))}
-                </div>
-
-                {aiSummary && (
-                    <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-1.5 text-xs text-blue-700 dark:border-white/10 dark:bg-primary/5 dark:text-muted-foreground">
-                        {aiSummary}
+                    {/* Quick Preset Chips */}
+                    <div className="flex flex-wrap gap-1.5">
+                        {QUICK_PROMPTS.map((preset) => (
+                            <button
+                                key={preset.label}
+                                type="button"
+                                disabled={isGenerating}
+                                onClick={() => void runPrompt(preset.prompt)}
+                                className="cursor-pointer rounded-full border border-border/80 bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                            >
+                                {preset.label}
+                            </button>
+                        ))}
                     </div>
-                )}
+
+                    {aiSummary && (
+                        <div className="rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-foreground/90">
+                            {aiSummary}
+                        </div>
+                    )}
+                </div>
 
                 {/* Equation List */}
-                <div className="-mx-4 mt-1 flex-1 overflow-y-auto px-4 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-gray-200 dark:scrollbar-thumb-white/10">
-                    <div className="space-y-4 pb-6">
+                <div className="-mx-2 flex-1 overflow-y-auto px-2 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-border">
+                    <div className="space-y-2.5 pb-4">
                         {equations.map((eq, index) => (
                             <div
                                 key={eq.id}
                                 className={cn(
-                                    'group relative flex items-center gap-3 rounded-xl border bg-white p-4 transition-all hover:shadow-md focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 dark:bg-muted/30',
+                                    'group relative flex items-center gap-2.5 rounded-xl border bg-background/90 p-3 transition-all hover:shadow-xs focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15',
                                     activeEqId === eq.id && isKeypadOpen
-                                        ? 'border-blue-500/70 ring-2 ring-blue-500/10'
-                                        : 'border-gray-200 dark:border-white/10'
+                                        ? 'border-primary/70 ring-2 ring-primary/10'
+                                        : 'border-border/80'
                                 )}
                             >
-                                <span className="w-4 text-right text-sm font-medium text-gray-400 dark:text-muted-foreground">
+                                <span className="w-4 text-right text-xs font-medium tabular-nums text-muted-foreground">
                                     {index + 1}.
                                 </span>
 
@@ -296,8 +370,8 @@ export function ControlPanel() {
                                         setIsKeypadOpen(true);
                                     }}
                                     onChange={(e) => updateEquation(eq.id, e.target.value)}
-                                    placeholder="y = f(x), x²+y²=16, r = f(θ), vec(P,Q)..."
-                                    className="min-w-0 flex-1 border-none bg-transparent font-mono text-sm text-gray-900 placeholder:text-gray-300 focus:outline-none dark:text-foreground dark:placeholder:text-muted-foreground/30"
+                                    placeholder="y = f(x), x²+y²=16, vec(P,Q)..."
+                                    className="min-w-0 flex-1 border-none bg-transparent font-mono text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             addEquation('');
@@ -308,11 +382,11 @@ export function ControlPanel() {
                                     }}
                                 />
 
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5">
                                     <button
                                         type="button"
                                         aria-label="Cycle equation color"
-                                        className="h-5 w-5 cursor-pointer rounded-md border border-gray-100 shadow-sm transition-transform hover:scale-110 dark:border-white/10"
+                                        className="h-4 w-4 cursor-pointer rounded-md border border-border/60 shadow-2xs transition-transform hover:scale-110"
                                         style={{ backgroundColor: eq.color }}
                                         onClick={() => cycleColor(eq.id, eq.color)}
                                     />
@@ -321,16 +395,16 @@ export function ControlPanel() {
                                         type="button"
                                         aria-label={eq.visible ? 'Hide equation' : 'Show equation'}
                                         onClick={() => toggleVisibility(eq.id)}
-                                        className={`relative h-6 w-10 rounded-full p-1 transition-colors ${
-                                            eq.visible
-                                                ? 'bg-emerald-500'
-                                                : 'bg-gray-300 dark:bg-slate-600'
-                                        }`}
+                                        className={cn(
+                                            'relative h-5 w-9 cursor-pointer rounded-full p-0.5 transition-colors',
+                                            eq.visible ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+                                        )}
                                     >
                                         <div
-                                            className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                                            className={cn(
+                                                'h-4 w-4 rounded-full bg-white shadow-sm transition-transform',
                                                 eq.visible ? 'translate-x-4' : 'translate-x-0'
-                                            }`}
+                                            )}
                                         />
                                     </button>
 
@@ -338,32 +412,25 @@ export function ControlPanel() {
                                         type="button"
                                         aria-label="Delete equation"
                                         onClick={() => removeEquation(eq.id)}
-                                        className="p-1.5 text-gray-400 transition-colors hover:text-red-500"
+                                        className="cursor-pointer p-1 text-muted-foreground transition-colors hover:text-destructive"
                                     >
-                                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
                                 </div>
                             </div>
                         ))}
 
-                        <div className="flex justify-center pt-2">
-                            <TooltipProvider>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 cursor-pointer rounded-full text-gray-400 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:text-muted-foreground dark:hover:bg-primary/20 dark:hover:text-primary"
-                                            onClick={() => addEquation('')}
-                                        >
-                                            <Plus className="h-5 w-5" />
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>
-                                        <p>Add expression</p>
-                                    </TooltipContent>
-                                </Tooltip>
-                            </TooltipProvider>
+                        <div className="flex justify-center pt-1">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-1.5 rounded-full text-xs text-muted-foreground hover:text-foreground"
+                                onClick={() => addEquation('')}
+                            >
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Add expression</span>
+                            </Button>
                         </div>
                     </div>
                 </div>

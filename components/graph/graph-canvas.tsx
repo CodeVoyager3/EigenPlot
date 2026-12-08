@@ -213,7 +213,7 @@ export function GraphCanvas({ theme }: { theme?: string }) {
                     for (let j = 0; j <= resY; j++) {
                         const y = vp.yMin + j * dy;
                         try {
-                            values[i][j] = code.evaluate({ x, y });
+                            values[i][j] = code.evaluate({ x, y, ln: Math.log, sgn: Math.sign });
                         } catch {
                             values[i][j] = NaN;
                         }
@@ -281,7 +281,7 @@ export function GraphCanvas({ theme }: { theme?: string }) {
                 for (let px = 0; px <= width; px += 2) {
                     const x = vp.xMin + (px / width) * xRange;
                     try {
-                        const y = code.evaluate({ x });
+                        const y = code.evaluate({ x, ln: Math.log, sgn: Math.sign });
                         if (typeof y === 'number' && isFinite(y)) {
                             const py = height - ((y - vp.yMin) / (vp.yMax - vp.yMin)) * height;
                             if (firstPoint || Math.abs(py - lastPy) > height) {
@@ -425,9 +425,21 @@ export function GraphCanvas({ theme }: { theme?: string }) {
     }, [renderFrame]);
 
     useEffect(() => {
-        window.addEventListener('resize', handleResize);
+        const container = containerRef.current;
+        if (!container) return;
+
         handleResize();
-        return () => window.removeEventListener('resize', handleResize);
+
+        const observer = new ResizeObserver(() => {
+            handleResize();
+        });
+        observer.observe(container);
+        window.addEventListener('resize', handleResize);
+
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', handleResize);
+        };
     }, [handleResize]);
 
     useEffect(() => {

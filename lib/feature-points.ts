@@ -99,7 +99,7 @@ export function compileExplicitForFeatures(
             color,
             evalX: (x: number) => {
                 try {
-                    const res = code.evaluate({ x });
+                    const res = code.evaluate({ x, ln: Math.log, sgn: Math.sign });
                     return typeof res === 'number' && Number.isFinite(res) ? res : NaN;
                 } catch {
                     return NaN;

@@ -37,11 +37,16 @@ interface GraphContextType {
     equations: Equation[];
     viewport: Viewport;
     viewportRef: React.MutableRefObject<Viewport>;
+    isFullscreen: boolean;
+    setIsFullscreen: (fullscreen: boolean) => void;
+    toggleFullscreen: () => void;
     addEquation: (expression: string) => void;
     removeEquation: (id: string) => void;
     updateEquation: (id: string, expression: string) => void;
     updateEquationColor: (id: string, color: string) => void;
     toggleVisibility: (id: string) => void;
+    toggleAllVisibility: () => void;
+    clearEquations: () => void;
     setViewport: (viewport: Viewport) => void;
     commitViewport: (viewport: Viewport) => void;
     pan: (dx: number, dy: number) => void;
@@ -87,6 +92,11 @@ export function GraphProvider({
     const startingViewport = initialViewport ?? DEFAULT_VIEWPORT;
     const [viewport, setViewportState] = useState<Viewport>(startingViewport);
     const viewportRef = useRef<Viewport>(startingViewport);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+
+    const toggleFullscreen = useCallback(() => {
+        setIsFullscreen((prev) => !prev);
+    }, []);
 
     useEffect(() => {
         viewportRef.current = viewport;
@@ -275,17 +285,43 @@ export function GraphProvider({
         [projectId]
     );
 
+    const toggleAllVisibility = useCallback(async () => {
+        if (equations.length === 0) return;
+        const anyVisible = equations.some((eq) => eq.visible);
+        const nextVisible = !anyVisible;
+        setEquations((prev) => prev.map((eq) => ({ ...eq, visible: nextVisible })));
+
+        if (projectId) {
+            await Promise.all(
+                equations.map((eq) => toggleVisibilityAction(eq.id, nextVisible))
+            );
+        }
+    }, [equations, projectId]);
+
+    const clearEquations = useCallback(async () => {
+        const toDelete = [...equations];
+        setEquations([]);
+        if (projectId) {
+            await Promise.all(toDelete.map((eq) => removeEquationAction(eq.id)));
+        }
+    }, [equations, projectId]);
+
     return (
         <GraphContext.Provider
             value={{
                 equations,
                 viewport,
                 viewportRef,
+                isFullscreen,
+                setIsFullscreen,
+                toggleFullscreen,
                 addEquation,
                 removeEquation,
                 updateEquation,
                 updateEquationColor,
                 toggleVisibility,
+                toggleAllVisibility,
+                clearEquations,
                 setViewport,
                 commitViewport,
                 pan,

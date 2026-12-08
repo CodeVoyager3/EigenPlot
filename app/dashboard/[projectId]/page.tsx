@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { Sidebar } from "@/components/dashboard/sidebar";
+import { WorkspaceSidebar } from "@/components/dashboard/workspace-sidebar";
 import { ControlPanel } from "@/components/dashboard/control-panel";
 import { VisualizationPane } from "@/components/dashboard/visualization-pane";
 import { redirect } from "next/navigation";
@@ -67,7 +67,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
                 initialViewport={initialViewport}
                 projectId={project.id}
             >
-                <Sidebar />
+                <WorkspaceSidebar />
                 <ControlPanel />
                 <VisualizationPane />
             </GraphProvider>

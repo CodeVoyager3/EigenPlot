@@ -108,6 +108,113 @@ function fallbackSemanticPlot(prompt: string): AIPlotResult {
         };
     }
 
+    if (q.includes('logarithm') || q.includes('log')) {
+        if (q.includes('10') || q.includes('base 10') || q.includes('common')) {
+            return {
+                equations: ['y = log10(x)'],
+                summary: 'Base-10 logarithmic curve y = log10(x).',
+            };
+        }
+        return {
+            equations: ['y = ln(x)', 'y = log10(x)'],
+            summary: 'Natural logarithm y = ln(x) and common logarithm y = log10(x).',
+        };
+    }
+
+    if (q.includes('exponential') || q.includes('growth')) {
+        return {
+            equations: ['y = exp(x)'],
+            summary: 'Exponential growth curve y = e^x.',
+        };
+    }
+
+    if (q.includes('circle')) {
+        return {
+            equations: ['x^2 + y^2 = 16'],
+            summary: 'Implicit circle of radius 4.',
+        };
+    }
+
+    if (q.includes('ellipse')) {
+        return {
+            equations: ['x^2/16 + y^2/9 = 1'],
+            summary: 'Implicit ellipse centered at the origin.',
+        };
+    }
+
+    if (q.includes('hyperbola')) {
+        return {
+            equations: ['x^2/4 - y^2/4 = 1'],
+            summary: 'Implicit hyperbola.',
+        };
+    }
+
+    if (q.includes('parabola') || q.includes('quadratic')) {
+        return {
+            equations: ['y = x^2 - 4'],
+            summary: 'Quadratic parabola y = x^2 - 4.',
+        };
+    }
+
+    if (q.includes('cubic')) {
+        return {
+            equations: ['y = x^3 - 3*x'],
+            summary: 'Cubic polynomial y = x^3 - 3x.',
+        };
+    }
+
+    if (q.includes('sine') || q.includes('sin wave')) {
+        return {
+            equations: ['y = sin(x)'],
+            summary: 'Sine wave y = sin(x).',
+        };
+    }
+
+    if (q.includes('cosine') || q.includes('cos wave')) {
+        return {
+            equations: ['y = cos(x)'],
+            summary: 'Cosine wave y = cos(x).',
+        };
+    }
+
+    if (q.includes('tangent') || q.includes('tan')) {
+        return {
+            equations: ['y = tan(x)'],
+            summary: 'Tangent curve y = tan(x).',
+        };
+    }
+
+    if (q.includes('square root') || q.includes('sqrt')) {
+        return {
+            equations: ['y = sqrt(x)'],
+            summary: 'Square root curve y = sqrt(x).',
+        };
+    }
+
+    if (q.includes('absolute') || q.includes('abs')) {
+        return {
+            equations: ['y = abs(x)'],
+            summary: 'Absolute value curve y = |x|.',
+        };
+    }
+
+    if (q.includes('reciprocal') || q.includes('asymptote') || q.includes('1/x')) {
+        return {
+            equations: ['y = 1/x'],
+            summary: 'Reciprocal hyperbola y = 1/x.',
+        };
+    }
+
+    // If it looks like a natural-language sentence rather than a math expression, prompt user to set GROQ_API_KEY or type a formula
+    const looksLikeProse = /\b(build|plot|graph|draw|show|make|create|find|please|a|an|the|with|for)\b/i.test(prompt);
+    if (looksLikeProse) {
+        return {
+            equations: [],
+            summary:
+                'Add GROQ_API_KEY to .env for arbitrary natural-language prompts, or try a direct expression like y = ln(x).',
+        };
+    }
+
     // If the user typed a direct math expression in the AI bar, plot it directly
     return {
         equations: [prompt.trim()],
@@ -134,7 +241,7 @@ export async function generateEquationsFromPrompt(prompt: string): Promise<AIPlo
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+                model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
                 temperature: 0.15,
                 response_format: { type: 'json_object' },
                 messages: [
@@ -145,6 +252,8 @@ export async function generateEquationsFromPrompt(prompt: string): Promise<AIPlo
         });
 
         if (!response.ok) {
+            const errBody = await response.text().catch(() => '');
+            console.warn(`[EigenPlot AI] Groq returned ${response.status}: ${errBody}`);
             return fallbackSemanticPlot(trimmed);
         }
 

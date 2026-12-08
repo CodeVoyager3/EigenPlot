@@ -46,7 +46,7 @@ export default async function DashboardPage() {
   return (
     <DashboardShell>
       <Sidebar />
-      <main className="flex-1 overflow-auto bg-background py-8 pr-6 pl-28 sm:py-10 sm:pr-10 sm:pl-32">
+      <main className="flex-1 overflow-auto bg-background px-6 py-8 sm:px-10 sm:py-10">
         <ProjectsClient projects={serializedProjects} />
       </main>
     </DashboardShell>
