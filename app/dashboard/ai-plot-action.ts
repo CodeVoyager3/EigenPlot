@@ -20,6 +20,49 @@ Rules:
 - Constants: pi, e, tau, phi.
 - Return strictly valid JSON with keys: {"equations": ["..."], "summary": "Short 1-sentence description"}.`;
 
+const ALLOWED_MATH_TOKENS = new Set([
+    'x', 'y', 'r', 't', 'theta', 'dy', 'dx', 'dt',
+    'sin', 'cos', 'tan', 'csc', 'sec', 'cot',
+    'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh',
+    'exp', 'ln', 'log', 'log10', 'log2', 'sqrt', 'cbrt',
+    'abs', 'floor', 'ceil', 'sign', 'sgn',
+    'pi', 'e', 'tau', 'phi',
+    'vec', 'field', 'a', 'b', 'c', 'k', 'm', 'n',
+]);
+
+function isDirectMathExpression(expr: string): boolean {
+    const s = expr.trim();
+    if (!s || s.length > 180) return false;
+    if (!/^[a-zA-Z0-9\s+\-*/^().,'=\[\]]+$/.test(s)) return false;
+
+    const tokens = s.match(/[a-zA-Z]+/g) ?? [];
+    for (const token of tokens) {
+        if (!ALLOWED_MATH_TOKENS.has(token.toLowerCase())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+const MATH_INTENT_RE =
+    /\b(sin|cos|tan|csc|sec|cot|asin|acos|atan|sinh|cosh|tanh|exp|exponential|ln|log|logarithm|logarithmic|sqrt|root|cbrt|abs|absolute|parabola|quadratic|cubic|quartic|polynomial|linear|line|slope|intercept|circle|ellipse|hyperbola|conic|cardioid|lemniscate|lissajous|rose|petal|spiral|heart|infinity|sine|cosine|tangent|wave|harmonic|oscillator|damped|decay|envelope|fourier|gaussian|bell|sigmoid|logistic|reciprocal|asymptote|polar|implicit|explicit|parametric|curve|function|equation|formula|derivative|integral|extremum|extrema|maximum|minimum|vertex|roots?|vector|field|direction|phase|portrait|pendulum|ode|differential|attractor|volterra|lotka|predator|prey|radius|amplitude|frequency|period|graph|plot)\b/i;
+
+function isMathPrompt(prompt: string): boolean {
+    const p = prompt.trim();
+    if (!p) return false;
+    if (isDirectMathExpression(p)) return true;
+    if (/[=^]|dy\/dx|vec\s*\(/i.test(p)) return true;
+    const matches = p.match(new RegExp(MATH_INTENT_RE.source, 'gi')) ?? [];
+    if (matches.length === 0) return false;
+    const ambiguousOnly = matches.every((m) =>
+        /^(plot|graph|line|wave|heart|root|bell)$/i.test(m)
+    );
+    if (ambiguousOnly) {
+        return /\b(x|y|r|theta|f\(x\)|equation|curve|function|math|radius|degree|petal)\b|\d/i.test(p);
+    }
+    return true;
+}
+
 function fallbackSemanticPlot(prompt: string): AIPlotResult {
     const q = prompt.toLowerCase().trim();
 
@@ -215,10 +258,17 @@ function fallbackSemanticPlot(prompt: string): AIPlotResult {
         };
     }
 
-    // If the user typed a direct math expression in the AI bar, plot it directly
+    // Only plot direct input if it is a valid math expression (reject words like "hello")
+    if (isDirectMathExpression(prompt)) {
+        return {
+            equations: [prompt.trim()],
+            summary: `Plotted ${prompt.trim()}.`,
+        };
+    }
+
     return {
-        equations: [prompt.trim()],
-        summary: `Plotted ${prompt.trim()}.`,
+        equations: [],
+        summary: 'I can only plot mathematical equations, curves, and vector fields.',
     };
 }
 
@@ -249,7 +299,15 @@ async function trySelfHostedSmallModel(prompt: string): Promise<AIPlotResult | n
             return null;
         }
 
-        const data = (await res.json()) as Partial<AIPlotResult>;
+        const data = (await res.json()) as Partial<AIPlotResult> & { rejected?: boolean };
+        if (data.rejected) {
+            return {
+                equations: [],
+                summary:
+                    data.summary ||
+                    'I can only plot mathematical equations, curves, and vector fields.',
+            };
+        }
         if (Array.isArray(data.equations) && data.equations.length > 0) {
             return {
                 equations: data.equations.map((e) => String(e).trim()).filter(Boolean),
@@ -269,6 +327,14 @@ export async function generateEquationsFromPrompt(prompt: string): Promise<AIPlo
     const trimmed = prompt.trim();
     if (!trimmed) {
         return { equations: [], summary: '' };
+    }
+
+    // Gate 0: Reject off-topic non-math prompts immediately before hitting Render / Groq
+    if (!isMathPrompt(trimmed)) {
+        return {
+            equations: [],
+            summary: 'I can only plot mathematical equations, curves, and vector fields.',
+        };
     }
 
     // Tier 1: Self-hosted quantized Flan-T5-Small ONNX service on Render Free Tier

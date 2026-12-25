@@ -125,17 +125,21 @@ void sample_vector_field(
     const double y_span = vp.y_max - vp.y_min;
     if (x_span <= 0.0 || y_span <= 0.0) return;
 
-    // 1. Quiver Grid (Direction Arrows)
-    const int cols = 18;
-    const int rows = 14;
-    const double cell_dx = x_span / cols;
-    const double cell_dy = y_span / rows;
-    const float cell_px = std::min(vp.width_px / cols, vp.height_px / rows);
+    // 1. Quiver Grid anchored to world-space lattice coordinates (no sliding on pan/zoom)
+    const double target_spacing_px = 68.0;
+    const double raw_step = (y_span * target_spacing_px) / std::max(1.0, static_cast<double>(vp.height_px));
+    const double mag = std::pow(10.0, std::floor(std::log10(std::max(raw_step, 1e-12))));
+    const double norm = raw_step / mag;
+    const double grid_step = (norm >= 5.0) ? (mag * 5.0) : (norm >= 2.0 ? mag * 2.0 : mag);
 
-    for (int i = 0; i < cols; ++i) {
-        double x = vp.x_min + (i + 0.5) * cell_dx;
-        for (int j = 0; j < rows; ++j) {
-            double y = vp.y_min + (j + 0.5) * cell_dy;
+    const double start_x = std::floor(vp.x_min / grid_step) * grid_step;
+    const double end_x = std::ceil(vp.x_max / grid_step) * grid_step;
+    const double start_y = std::floor(vp.y_min / grid_step) * grid_step;
+    const double end_y = std::ceil(vp.y_max / grid_step) * grid_step;
+    const float cell_px = static_cast<float>(std::min((grid_step / x_span) * vp.width_px, (grid_step / y_span) * vp.height_px));
+
+    for (double x = start_x; x <= end_x + grid_step * 0.25; x += grid_step) {
+        for (double y = start_y; y <= end_y + grid_step * 0.25; y += grid_step) {
             Vec2 v = evaluate_field(eq, x, y, params);
             if (!std::isfinite(v.vx) || !std::isfinite(v.vy)) continue;
 

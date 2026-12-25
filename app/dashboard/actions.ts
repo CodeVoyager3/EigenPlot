@@ -5,6 +5,48 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { auth } from '@clerk/nextjs/server'
 
+export interface RecentProjectItem {
+  id: string
+  name: string
+  primaryColor: string | null
+  equationCount: number
+}
+
+export async function getRecentProjects(limit = 5): Promise<RecentProjectItem[]> {
+  try {
+    const { userId } = await auth()
+    if (!userId) return []
+
+    const projects = await db.project.findMany({
+      where: { userId },
+      orderBy: { updatedAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        name: true,
+        _count: {
+          select: { equations: true },
+        },
+        equations: {
+          take: 1,
+          orderBy: { createdAt: 'asc' },
+          select: { color: true },
+        },
+      },
+    })
+
+    return projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      primaryColor: p.equations[0]?.color ?? null,
+      equationCount: p._count.equations,
+    }))
+  } catch (err) {
+    console.error('[getRecentProjects] Failed to load recent projects:', err)
+    return []
+  }
+}
+
 export async function createProject(formData: FormData) {
   const rawName = formData.get('name') as string
   const name = rawName?.trim()

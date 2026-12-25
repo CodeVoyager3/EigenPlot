@@ -27,13 +27,6 @@ import {
 import CountUp from '@/components/CountUp';
 import { cn } from '@/lib/utils';
 
-const QUICK_PROMPTS = [
-    { label: 'Damped Envelope', prompt: 'damped harmonic oscillator with envelope' },
-    { label: 'Implicit Heart', prompt: 'implicit algebraic heart curve' },
-    { label: 'Pendulum RK45', prompt: 'damped pendulum phase portrait' },
-    { label: '5-Petal Rose', prompt: '5-petal polar rose curve' },
-];
-
 const COLORS = [
     '#3b588c', // hero sky-deep
     '#dd6f86', // hero blossom
@@ -104,9 +97,11 @@ export function ControlPanel() {
         }
     };
 
+    const getEqKey = (eq: { id: string; clientKey?: string }) => eq.clientKey ?? eq.id;
+
     const getTargetEquation = () => {
         if (activeEqId) {
-            const found = equations.find((eq) => eq.id === activeEqId);
+            const found = equations.find((eq) => getEqKey(eq) === activeEqId || eq.id === activeEqId);
             if (found) return found;
         }
         return equations[0] ?? null;
@@ -116,7 +111,8 @@ export function ControlPanel() {
         const target = getTargetEquation();
         if (!target) return;
 
-        const input = equationInputRefs.current[target.id];
+        const key = getEqKey(target);
+        const input = equationInputRefs.current[key];
         const current = target.expression;
         const start = input?.selectionStart ?? current.length;
         const end = input?.selectionEnd ?? current.length;
@@ -138,7 +134,8 @@ export function ControlPanel() {
         const target = getTargetEquation();
         if (!target) return;
 
-        const input = equationInputRefs.current[target.id];
+        const key = getEqKey(target);
+        const input = equationInputRefs.current[key];
         const current = target.expression;
         const start = input?.selectionStart ?? current.length;
         const end = input?.selectionEnd ?? current.length;
@@ -171,7 +168,8 @@ export function ControlPanel() {
         if (!target) return;
 
         updateEquation(target.id, '');
-        const input = equationInputRefs.current[target.id];
+        const key = getEqKey(target);
+        const input = equationInputRefs.current[key];
         if (input) {
             requestAnimationFrame(() => {
                 input.focus();
@@ -185,13 +183,13 @@ export function ControlPanel() {
             addEquation('');
         }
         if (!isKeypadOpen && !activeEqId && equations[0]) {
-            setActiveEqId(equations[0].id);
+            setActiveEqId(getEqKey(equations[0]));
         }
         setIsKeypadOpen((prev) => !prev);
     };
 
     const activeIndex = activeEqId
-        ? equations.findIndex((eq) => eq.id === activeEqId)
+        ? equations.findIndex((eq) => getEqKey(eq) === activeEqId || eq.id === activeEqId)
         : equations.length > 0
           ? 0
           : null;
@@ -323,21 +321,6 @@ export function ControlPanel() {
                         />
                     </div>
 
-                    {/* Quick Preset Chips */}
-                    <div className="flex flex-wrap gap-1.5">
-                        {QUICK_PROMPTS.map((preset) => (
-                            <button
-                                key={preset.label}
-                                type="button"
-                                disabled={isGenerating}
-                                onClick={() => void runPrompt(preset.prompt)}
-                                className="cursor-pointer rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2.5 py-0.5 text-[11px] font-medium text-[#4b5563] transition-colors hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a]"
-                            >
-                                {preset.label}
-                            </button>
-                        ))}
-                    </div>
-
                     {aiSummary && (
                         <div className="rounded-md border border-[#dce3f0] bg-[#eef4fc] px-2.5 py-1.5 text-xs text-[#0a0a0a]">
                             {aiSummary}
@@ -348,44 +331,51 @@ export function ControlPanel() {
                 {/* Equation List */}
                 <div className="-mx-2 flex-1 overflow-y-auto px-2 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-border">
                     <div className="space-y-2 pb-4">
-                        {equations.map((eq, index) => (
+                        {equations.map((eq, index) => {
+                            const rowKey = getEqKey(eq);
+                            const isActive = activeEqId === rowKey || activeEqId === eq.id;
+                            return (
                             <div
-                                key={eq.id}
+                                key={rowKey}
                                 className={cn(
                                     'group relative flex items-center gap-2.5 rounded-lg border bg-white p-3 transition-colors focus-within:border-[#3b588c] focus-within:ring-2 focus-within:ring-[#3b588c]/15',
-                                    activeEqId === eq.id && isKeypadOpen
+                                    isActive && isKeypadOpen
                                         ? 'border-[#3b588c] ring-2 ring-[#3b588c]/10'
                                         : 'border-[#e5e8ef] hover:border-[#cfd7e6]'
                                 )}
                             >
-                                <span className="w-4 text-right font-mono text-[11px] tabular-nums text-[#8a94a6]">
+                                <span className="w-4 shrink-0 text-right font-mono text-[11px] tabular-nums text-[#8a94a6]">
                                     {index + 1}.
                                 </span>
 
                                 <input
                                     ref={(el) => {
-                                        equationInputRefs.current[eq.id] = el;
+                                        equationInputRefs.current[rowKey] = el;
                                     }}
                                     type="text"
                                     value={eq.expression}
                                     onFocus={() => {
-                                        setActiveEqId(eq.id);
+                                        setActiveEqId(rowKey);
                                         setIsKeypadOpen(true);
                                     }}
                                     onChange={(e) => updateEquation(eq.id, e.target.value)}
-                                    placeholder="y = f(x), x²+y²=16, vec(P,Q)..."
+                                    placeholder="y = f(x), x²+y²=16..."
                                     className="min-w-0 flex-1 border-none bg-transparent font-mono text-sm text-[#0a0a0a] placeholder:text-[#9ca3af] focus:outline-none"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             addEquation('');
                                         }
-                                        if (e.key === 'Backspace' && eq.expression === '') {
+                                        if (
+                                            e.key === 'Backspace' &&
+                                            eq.expression === '' &&
+                                            equations.length > 1
+                                        ) {
                                             removeEquation(eq.id);
                                         }
                                     }}
                                 />
 
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex shrink-0 items-center gap-1.5">
                                     <button
                                         type="button"
                                         aria-label="Cycle equation color"
@@ -421,7 +411,8 @@ export function ControlPanel() {
                                     </button>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
 
                         <div className="flex justify-center pt-1">
                             <Button

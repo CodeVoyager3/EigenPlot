@@ -24,6 +24,8 @@ export interface Equation {
     expression: string;
     color: string;
     visible: boolean;
+    /** Stable React key so swapping tempId -> DB id never unmounts the input mid-typing */
+    clientKey?: string;
 }
 
 export interface Viewport {
@@ -84,6 +86,8 @@ export function GraphProvider({
 }) {
     const debounceTimers = useRef<{ [key: string]: ReturnType<typeof setTimeout> }>({});
     const viewportSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const idAliasRef = useRef<Map<string, string>>(new Map());
+    const resolveId = useCallback((id: string) => idAliasRef.current.get(id) ?? id, []);
 
     const [equations, setEquations] = useState<Equation[]>(
         initialEquations.length > 0 || projectId ? initialEquations : []
@@ -152,6 +156,7 @@ export function GraphProvider({
             const color = COLORS[equations.length % COLORS.length];
             const newEq: Equation = {
                 id: tempId,
+                clientKey: tempId,
                 expression,
                 color,
                 visible: true,
@@ -165,8 +170,13 @@ export function GraphProvider({
                     console.error('Failed to save equation:', error);
                     setEquations((prev) => prev.filter((eq) => eq.id !== tempId));
                 } else if (data) {
+                    idAliasRef.current.set(tempId, data.id);
                     setEquations((prev) =>
-                        prev.map((eq) => (eq.id === tempId ? { ...eq, id: data.id } : eq))
+                        prev.map((eq) =>
+                            eq.id === tempId
+                                ? { ...eq, id: data.id, clientKey: eq.clientKey ?? tempId }
+                                : eq
+                        )
                     );
                 }
             }
@@ -176,29 +186,33 @@ export function GraphProvider({
 
     const removeEquation = useCallback(
         async (id: string) => {
-            setEquations((prev) => prev.filter((eq) => eq.id !== id));
+            const realId = resolveId(id);
+            setEquations((prev) => prev.filter((eq) => eq.id !== id && eq.id !== realId));
             if (projectId) {
-                await removeEquationAction(id);
+                await removeEquationAction(realId);
             }
         },
-        [projectId]
+        [projectId, resolveId]
     );
 
     const toggleVisibility = useCallback(
         async (id: string) => {
-            const eq = equations.find((e) => e.id === id);
+            const realId = resolveId(id);
+            const eq = equations.find((e) => e.id === id || e.id === realId);
             if (!eq) return;
 
             const newVisible = !eq.visible;
             setEquations((prev) =>
-                prev.map((e) => (e.id === id ? { ...e, visible: newVisible } : e))
+                prev.map((e) =>
+                    e.id === id || e.id === realId ? { ...e, visible: newVisible } : e
+                )
             );
 
             if (projectId) {
-                await toggleVisibilityAction(id, newVisible);
+                await toggleVisibilityAction(realId, newVisible);
             }
         },
-        [equations, projectId]
+        [equations, projectId, resolveId]
     );
 
     const setViewport = useCallback(
@@ -262,35 +276,41 @@ export function GraphProvider({
 
     const updateEquation = useCallback(
         (id: string, expression: string) => {
+            const realId = resolveId(id);
             setEquations((prev) =>
-                prev.map((eq) => (eq.id === id ? { ...eq, expression } : eq))
+                prev.map((eq) =>
+                    eq.id === id || eq.id === realId ? { ...eq, expression } : eq
+                )
             );
 
             if (projectId) {
-                if (debounceTimers.current[id]) {
-                    clearTimeout(debounceTimers.current[id]);
+                if (debounceTimers.current[realId]) {
+                    clearTimeout(debounceTimers.current[realId]);
                 }
 
-                debounceTimers.current[id] = setTimeout(async () => {
-                    await updateEquationAction(id, expression);
-                    delete debounceTimers.current[id];
+                debounceTimers.current[realId] = setTimeout(async () => {
+                    await updateEquationAction(resolveId(id), expression);
+                    delete debounceTimers.current[realId];
                 }, 1000);
             }
         },
-        [projectId]
+        [projectId, resolveId]
     );
 
     const updateEquationColor = useCallback(
         async (id: string, color: string) => {
+            const realId = resolveId(id);
             setEquations((prev) =>
-                prev.map((eq) => (eq.id === id ? { ...eq, color } : eq))
+                prev.map((eq) =>
+                    eq.id === id || eq.id === realId ? { ...eq, color } : eq
+                )
             );
 
             if (projectId) {
-                await updateEquationColorAction(id, color);
+                await updateEquationColorAction(realId, color);
             }
         },
-        [projectId]
+        [projectId, resolveId]
     );
 
     const toggleAllVisibility = useCallback(async () => {

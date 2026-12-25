@@ -120,6 +120,7 @@ export function GraphCanvas({ theme }: { theme?: string }) {
     const jsCompileCacheRef = useRef<Map<string, CompiledJsEntry>>(new Map());
     const rafIdRef = useRef<number | null>(null);
     const featurePointsRef = useRef<GraphFeaturePoint[]>([]);
+    const pinnedPointsRef = useRef<PinnedPoint[]>([]);
     const dprRef = useRef<number>(1);
 
     // Track active gestures so we defer heavy feature/intersection solving & React commits until gesture settles
@@ -130,7 +131,6 @@ export function GraphCanvas({ theme }: { theme?: string }) {
     const lastMousePosRef = useRef({ x: 0, y: 0 });
 
     const [wasmReady, setWasmReady] = useState(false);
-    const [renderedViewport, setRenderedViewport] = useState<Viewport>(viewport);
     const [hoveredFeature, setHoveredFeature] = useState<{
         point: GraphFeaturePoint;
         cssX: number;
@@ -417,11 +417,24 @@ export function GraphCanvas({ theme }: { theme?: string }) {
             ctx.lineJoin = 'round';
 
             if (entry.kind === 'vector_field' || entry.kind === 'slope_field') {
-                const cols = isInteracting ? 12 : 18;
-                const rows = isInteracting ? 9 : 14;
-                const cellDx = xSpan / cols;
-                const cellDy = ySpan / rows;
-                const cellPx = Math.min(width / cols, height / rows);
+                // Anchor quiver arrows to world-space lattice coordinates so they stay
+                // locked to the coordinate plane when panning and zoom smoothly without jumping.
+                const targetSpacingPx = 68 * dpr;
+                const rawStep = (ySpan * targetSpacingPx) / Math.max(1, height);
+                const mag = Math.pow(10, Math.floor(Math.log10(Math.max(rawStep, 1e-12))));
+                const norm = rawStep / mag;
+                const gridStep =
+                    norm >= 5 ? mag * 5 : norm >= 2 ? mag * 2 : mag;
+
+                const startX = Math.floor(vp.xMin / gridStep) * gridStep;
+                const endX = Math.ceil(vp.xMax / gridStep) * gridStep;
+                const startY = Math.floor(vp.yMin / gridStep) * gridStep;
+                const endY = Math.ceil(vp.yMax / gridStep) * gridStep;
+
+                const cellPx = Math.min(
+                    (gridStep / xSpan) * width,
+                    (gridStep / ySpan) * height
+                );
                 const scope = { x: 0, y: 0, ln: Math.log, sgn: Math.sign };
 
                 const evalVec = (x: number, y: number): [number, number] => {
@@ -448,10 +461,9 @@ export function GraphCanvas({ theme }: { theme?: string }) {
                 };
 
                 ctx.lineWidth = 1.4 * dpr;
-                for (let i = 0; i < cols; i++) {
-                    const x = vp.xMin + (i + 0.5) * cellDx;
-                    for (let j = 0; j < rows; j++) {
-                        const y = vp.yMin + (j + 0.5) * cellDy;
+                for (let x = startX; x <= endX + gridStep * 0.25; x += gridStep) {
+                    const cx = ((x - vp.xMin) / xSpan) * width;
+                    for (let y = startY; y <= endY + gridStep * 0.25; y += gridStep) {
                         const [vx, vy] = evalVec(x, y);
                         if (!Number.isFinite(vx) || !Number.isFinite(vy)) continue;
 
@@ -463,9 +475,8 @@ export function GraphCanvas({ theme }: { theme?: string }) {
                         const ux = spx / smag;
                         const uy = spy / smag;
                         const rawMag = Math.hypot(vx, vy);
-                        const arrowLen = cellPx * (0.35 + 0.32 * Math.tanh(rawMag * 0.35));
+                        const arrowLen = cellPx * (0.36 + 0.34 * Math.tanh(rawMag * 0.35));
 
-                        const cx = ((x - vp.xMin) / xSpan) * width;
                         const cy = height - ((y - vp.yMin) / ySpan) * height;
                         const x0 = cx - 0.5 * arrowLen * ux;
                         const y0 = cy - 0.5 * arrowLen * uy;
@@ -761,10 +772,104 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         []
     );
 
+    const drawPinnedMarkers = useCallback(
+        (
+            ctx: CanvasRenderingContext2D,
+            vp: Viewport,
+            width: number,
+            height: number,
+            dpr: number
+        ) => {
+            const pinned = pinnedPointsRef.current;
+            if (pinned.length === 0) return;
+
+            const xSpan = vp.xMax - vp.xMin;
+            const ySpan = vp.yMax - vp.yMin;
+            if (xSpan <= 0 || ySpan <= 0) return;
+
+            const isDark = themeRef.current === 'dark';
+            ctx.save();
+            ctx.font = `500 ${11 * dpr}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+
+            for (const pt of pinned) {
+                if (
+                    pt.mathX < vp.xMin ||
+                    pt.mathX > vp.xMax ||
+                    pt.mathY < vp.yMin ||
+                    pt.mathY > vp.yMax
+                ) {
+                    continue;
+                }
+
+                const px = ((pt.mathX - vp.xMin) / xSpan) * width;
+                const py = height - ((pt.mathY - vp.yMin) / ySpan) * height;
+
+                // Solid color-filled pinned dot with crisp white halo
+                ctx.beginPath();
+                ctx.arc(px, py, 5.5 * dpr, 0, Math.PI * 2);
+                ctx.fillStyle = pt.color;
+                ctx.fill();
+                ctx.lineWidth = 2 * dpr;
+                ctx.strokeStyle = isDark ? '#09090b' : '#ffffff';
+                ctx.stroke();
+
+                // Coordinate pill anchored directly to the live curve point
+                const text = `(${formatCoord(pt.mathX)}, ${formatCoord(pt.mathY)})`;
+                const textW = ctx.measureText(text).width;
+                const padX = 7 * dpr;
+                const dotGap = 6 * dpr;
+                const indicatorR = 3 * dpr;
+                const boxW = padX * 2 + indicatorR * 2 + dotGap + textW;
+                const boxH = 22 * dpr;
+                const radius = 6 * dpr;
+
+                let boxX = px - boxW / 2;
+                let boxY = py - boxH - 12 * dpr;
+                if (boxX < 6 * dpr) boxX = 6 * dpr;
+                if (boxX + boxW > width - 6 * dpr) boxX = width - boxW - 6 * dpr;
+                if (boxY < 6 * dpr) boxY = py + 12 * dpr;
+
+                ctx.beginPath();
+                ctx.roundRect(boxX, boxY, boxW, boxH, radius);
+                ctx.fillStyle = isDark ? 'rgba(24,24,27,0.95)' : 'rgba(255,255,255,0.96)';
+                ctx.fill();
+                ctx.lineWidth = 1 * dpr;
+                ctx.strokeStyle = isDark ? '#27272a' : '#dce3f0';
+                ctx.stroke();
+
+                // Tiny colored dot inside pill
+                const indX = boxX + padX + indicatorR;
+                const indY = boxY + boxH / 2;
+                ctx.beginPath();
+                ctx.arc(indX, indY, indicatorR, 0, Math.PI * 2);
+                ctx.fillStyle = pt.color;
+                ctx.fill();
+
+                ctx.fillStyle = isDark ? '#f4f4f5' : '#0a0a0a';
+                ctx.fillText(text, indX + indicatorR + dotGap, indY + 0.5 * dpr);
+            }
+
+            ctx.restore();
+        },
+        []
+    );
+
     const drawFeatureDots = useCallback(
         (ctx: CanvasRenderingContext2D, points: GraphFeaturePoint[], dpr: number) => {
             const fill = themeRef.current === 'dark' ? '#18181b' : '#ffffff';
+            const pinned = pinnedPointsRef.current;
+
             for (const fp of points) {
+                const isPinned = pinned.some(
+                    (p) =>
+                        p.type === fp.type &&
+                        Math.abs(p.mathX - fp.mathX) < 1e-4 &&
+                        Math.abs(p.mathY - fp.mathY) < 1e-4
+                );
+                if (isPinned) continue; // Drawn solid & elevated by drawPinnedMarkers
+
                 const isIntersection = fp.type === FeaturePointType.INTERSECTION;
                 ctx.beginPath();
                 ctx.arc(fp.px, fp.py, (isIntersection ? 5 : 4.2) * dpr, 0, Math.PI * 2);
@@ -882,17 +987,12 @@ export function GraphCanvas({ theme }: { theme?: string }) {
             if (!isInteracting) {
                 featurePointsRef.current = newFeatures;
                 drawFeatureDots(ctx, newFeatures, dpr);
-                setRenderedViewport((prev) =>
-                    prev.xMin === vp.xMin &&
-                    prev.xMax === vp.xMax &&
-                    prev.yMin === vp.yMin &&
-                    prev.yMax === vp.yMax
-                        ? prev
-                        : vp
-                );
             }
+
+            // Always draw pinned markers & coordinate pills synced 1:1 with the live viewport
+            drawPinnedMarkers(ctx, vp, width, height, dpr);
         },
-        [drawGrid, evaluateFallbackMathJs, drawFeatureDots, getCompiledJs]
+        [drawGrid, evaluateFallbackMathJs, drawFeatureDots, drawPinnedMarkers, getCompiledJs]
     );
 
     const scheduleRender = useCallback(
@@ -921,9 +1021,13 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         // Lock 1:1 square aspect ratio so curves never stretch on widescreen or resize
         const matched = matchCanvasAspect(activeViewportRef.current, pxW, pxH);
         activeViewportRef.current = matched;
-        setRenderedViewport(matched);
         renderFrame(false);
     }, [renderFrame]);
+
+    useEffect(() => {
+        pinnedPointsRef.current = pinnedPoints;
+        renderFrame(false);
+    }, [pinnedPoints, renderFrame]);
 
     useEffect(() => {
         const container = containerRef.current;
@@ -1145,45 +1249,6 @@ export function GraphCanvas({ theme }: { theme?: string }) {
             }}
         >
             <canvas ref={canvasRef} className="block h-full w-full" />
-
-            {/* Pinned Desmos-style coordinate labels */}
-            {pinnedPoints.map((pt, idx) => {
-                const xSpan = renderedViewport.xMax - renderedViewport.xMin;
-                const ySpan = renderedViewport.yMax - renderedViewport.yMin;
-                if (
-                    pt.mathX < renderedViewport.xMin ||
-                    pt.mathX > renderedViewport.xMax ||
-                    pt.mathY < renderedViewport.yMin ||
-                    pt.mathY > renderedViewport.yMax ||
-                    xSpan <= 0 ||
-                    ySpan <= 0
-                ) {
-                    return null;
-                }
-                const leftPct = ((pt.mathX - renderedViewport.xMin) / xSpan) * 100;
-                const topPct = (1 - (pt.mathY - renderedViewport.yMin) / ySpan) * 100;
-
-                return (
-                    <div
-                        key={`${pt.type}-${idx}-${pt.mathX}`}
-                        className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+10px)] rounded-md border border-border bg-card/95 px-2 py-1 text-[11px] shadow-sm backdrop-blur-sm"
-                        style={{
-                            left: `${leftPct}%`,
-                            top: `${topPct}%`,
-                        }}
-                    >
-                        <div className="flex items-center gap-1.5 font-mono text-foreground">
-                            <span
-                                className="size-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: pt.color }}
-                            />
-                            <span>
-                                ({formatCoord(pt.mathX)}, {formatCoord(pt.mathY)})
-                            </span>
-                        </div>
-                    </div>
-                );
-            })}
 
             {/* Hover coordinate tooltip */}
             {hoveredFeature && (

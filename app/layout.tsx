@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EigenPlot — AI-Powered Mathematical Graphing & Analysis",
+  title: "EigenPlot | AI-Powered Mathematical Graphing & Analysis",
   description:
     "Plot functions, implicit curves, and vector fields at 60fps with natural language math input and real-time analysis.",
   icons: {

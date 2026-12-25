@@ -1,16 +1,18 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  Folder,
   Grid2x2,
-  Layers,
   PanelsTopLeft,
-  Sparkle,
 } from '@keyline-icons/react'
 import { SignedIn, UserButton, ClerkLoading } from '@clerk/nextjs'
 import { Logo, LogoIcon } from '@/components/logo'
+import {
+  getRecentProjects,
+  type RecentProjectItem,
+} from '@/app/dashboard/actions'
 import { cn } from '@/components/panelo-ui/lib/utils'
 
 interface SidebarProps {
@@ -25,10 +27,23 @@ const navRowActive =
 
 export function Sidebar({ collapsed = false }: SidebarProps) {
   const pathname = usePathname()
+  const [recentProjects, setRecentProjects] = useState<RecentProjectItem[]>([])
+  const [loaded, setLoaded] = useState(false)
 
-  const isProjects =
-    pathname === '/dashboard' || pathname.startsWith('/dashboard/')
+  const isProjects = pathname === '/dashboard'
   const isCalculator = pathname === '/calculator'
+
+  useEffect(() => {
+    let active = true
+    getRecentProjects(5).then((items) => {
+      if (!active) return
+      setRecentProjects(items)
+      setLoaded(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [pathname])
 
   return (
     <div
@@ -47,131 +62,159 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
             : 'w-16 hover:w-56 hover:shadow-[12px_0_28px_-14px_rgba(10,10,10,0.16)] focus-within:w-56 focus-within:shadow-[12px_0_28px_-14px_rgba(10,10,10,0.16)]'
         )}
       >
-      {/* Workspace Brand Header */}
-      <div className="flex h-14 shrink-0 items-center justify-center border-b border-[#e5e8ef] transition-all duration-200 group-hover:justify-start group-hover:px-3.5 group-focus-within:justify-start group-focus-within:px-3.5">
-        <Link
-          href="/"
-          aria-label="EigenPlot Home"
-          className="flex w-full items-center justify-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c] group-hover:justify-start group-focus-within:justify-start"
+        {/* Workspace Brand Header */}
+        <div className="flex h-14 shrink-0 items-center justify-center border-b border-[#e5e8ef] transition-all duration-200 group-hover:justify-start group-hover:px-3.5 group-focus-within:justify-start group-focus-within:px-3.5">
+          <Link
+            href="/"
+            aria-label="EigenPlot Home"
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c] group-hover:justify-start group-focus-within:justify-start"
+          >
+            <div className="flex size-8 shrink-0 items-center justify-center group-hover:hidden group-focus-within:hidden">
+              <LogoIcon className="size-7 text-[#0a0a0a]" />
+            </div>
+            <div className="hidden group-hover:block group-focus-within:block">
+              <Logo className="h-7 w-auto" />
+            </div>
+          </Link>
+        </div>
+
+        {/* Primary Navigation */}
+        <nav
+          aria-label="Workspace navigation"
+          className="flex flex-1 flex-col gap-6 overflow-y-auto px-2.5 py-4"
         >
-          <div className="flex size-8 shrink-0 items-center justify-center group-hover:hidden group-focus-within:hidden">
-            <LogoIcon className="size-7 text-[#0a0a0a]" />
-          </div>
-          <div className="hidden group-hover:block group-focus-within:block">
-            <Logo className="h-7 w-auto" />
-          </div>
-        </Link>
-      </div>
+          <div className="space-y-1">
+            <div className="hidden px-2.5 pb-1 text-[10.5px] font-medium tracking-wider text-[#8a94a6] uppercase group-hover:block group-focus-within:block">
+              Workspace
+            </div>
 
-      {/* Primary Navigation */}
-      <nav
-        aria-label="Workspace navigation"
-        className="flex flex-1 flex-col gap-6 overflow-y-auto px-2.5 py-4"
-      >
-        <div className="space-y-1">
-          <div className="hidden px-2.5 pb-1 text-[10.5px] font-medium tracking-wider text-[#8a94a6] uppercase group-hover:block group-focus-within:block">
-            Workspace
-          </div>
-
-          <Link
-            href="/dashboard"
-            aria-current={isProjects ? 'page' : undefined}
-            className={cn(navRowBase, isProjects && navRowActive)}
-          >
-            <PanelsTopLeft
-              className={cn(
-                'size-4 shrink-0',
-                isProjects ? 'text-[#3b588c]' : 'text-[#6b7280]'
-              )}
-              aria-hidden="true"
-            />
-            <span className="pointer-events-none absolute left-10 whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:static group-hover:ml-2.5 group-hover:opacity-100 group-focus-within:static group-focus-within:ml-2.5 group-focus-within:opacity-100">
-              Projects
-            </span>
-          </Link>
-
-          <Link
-            href="/calculator"
-            aria-current={isCalculator ? 'page' : undefined}
-            className={cn(navRowBase, isCalculator && navRowActive)}
-          >
-            <Grid2x2
-              className={cn(
-                'size-4 shrink-0',
-                isCalculator ? 'text-[#3b588c]' : 'text-[#6b7280]'
-              )}
-              aria-hidden="true"
-            />
-            <span className="pointer-events-none absolute left-10 whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:static group-hover:ml-2.5 group-hover:opacity-100 group-focus-within:static group-focus-within:ml-2.5 group-focus-within:opacity-100">
-              Graphing Studio
-            </span>
-          </Link>
-        </div>
-
-        {/* Quick Spaces */}
-        <div className="hidden space-y-1 group-hover:block group-focus-within:block">
-          <div className="px-2.5 pb-1 text-[10.5px] font-medium tracking-wider text-[#8a94a6] uppercase">
-            Quick Spaces
-          </div>
-          <Link href="/calculator" className={navRowBase}>
-            <span
-              aria-hidden="true"
-              className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-[#3b588c] text-white"
+            <Link
+              href="/dashboard"
+              aria-current={isProjects ? 'page' : undefined}
+              className={cn(navRowBase, isProjects && navRowActive)}
             >
-              <Layers className="size-2.5" strokeWidth={2.4} />
-            </span>
-            <span className="ml-2.5 truncate">Calculus &amp; Roots</span>
-          </Link>
-          <Link href="/calculator" className={navRowBase}>
-            <span
-              aria-hidden="true"
-              className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-[#dd6f86] text-white"
-            >
-              <Sparkle className="size-2.5" strokeWidth={2.4} />
-            </span>
-            <span className="ml-2.5 truncate">AI Plotter</span>
-          </Link>
-          <Link href="/dashboard" className={navRowBase}>
-            <span
-              aria-hidden="true"
-              className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-[#0a0a0a] text-white"
-            >
-              <Folder className="size-2.5" strokeWidth={2.4} />
-            </span>
-            <span className="ml-2.5 truncate">Saved Graphs</span>
-          </Link>
-        </div>
-      </nav>
-
-      {/* Footer: Account */}
-      <div className="shrink-0 border-t border-[#e5e8ef] p-2.5">
-        <div className="flex justify-center group-hover:justify-start group-focus-within:justify-start">
-          <div className="flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-lg p-1.5 transition-colors hover:bg-[#f7f9fc] group-hover:justify-start group-focus-within:justify-start">
-            <SignedIn>
-              <UserButton
-                showName={false}
-                appearance={{
-                  elements: {
-                    userButtonAvatarBox: 'h-7 w-7',
-                  },
-                }}
+              <PanelsTopLeft
+                className={cn(
+                  'size-4 shrink-0',
+                  isProjects ? 'text-[#3b588c]' : 'text-[#6b7280]'
+                )}
+                aria-hidden="true"
               />
-            </SignedIn>
-            <ClerkLoading>
-              <div className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-[#eef1f6]" />
-            </ClerkLoading>
+              <span className="pointer-events-none absolute left-10 whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:static group-hover:ml-2.5 group-hover:opacity-100 group-focus-within:static group-focus-within:ml-2.5 group-focus-within:opacity-100">
+                Projects
+              </span>
+            </Link>
 
-            <div className="hidden min-w-0 flex-col group-hover:flex group-focus-within:flex">
-              <span className="truncate text-[13px] font-medium text-[#0a0a0a]">
-                Account
+            <Link
+              href="/calculator"
+              aria-current={isCalculator ? 'page' : undefined}
+              className={cn(navRowBase, isCalculator && navRowActive)}
+            >
+              <Grid2x2
+                className={cn(
+                  'size-4 shrink-0',
+                  isCalculator ? 'text-[#3b588c]' : 'text-[#6b7280]'
+                )}
+                aria-hidden="true"
+              />
+              <span className="pointer-events-none absolute left-10 whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:static group-hover:ml-2.5 group-hover:opacity-100 group-focus-within:static group-focus-within:ml-2.5 group-focus-within:opacity-100">
+                Graphing Studio
               </span>
-              <span className="truncate text-[11px] text-[#8a94a6]">
-                Profile &amp; billing
-              </span>
+            </Link>
+          </div>
+
+          {/* Recent Projects Switcher (Signed-in Users) */}
+          <SignedIn>
+            <div className="hidden space-y-1 group-hover:block group-focus-within:block">
+              <div className="flex items-center justify-between px-2.5 pb-1">
+                <span className="text-[10.5px] font-medium tracking-wider text-[#8a94a6] uppercase">
+                  Recent Projects
+                </span>
+                {recentProjects.length > 0 && (
+                  <span className="font-mono text-[10px] tabular-nums text-[#8a94a6]">
+                    {recentProjects.length}
+                  </span>
+                )}
+              </div>
+
+              {!loaded ? (
+                <div className="space-y-1.5 px-2.5 pt-1">
+                  <div className="h-5 w-4/5 animate-pulse rounded bg-[#f1f5f9]" />
+                  <div className="h-5 w-3/5 animate-pulse rounded bg-[#f1f5f9]" />
+                </div>
+              ) : recentProjects.length === 0 ? (
+                <p className="px-2.5 py-1.5 text-xs text-[#8a94a6]">
+                  No saved projects yet.
+                </p>
+              ) : (
+                <ul className="space-y-0.5" role="list">
+                  {recentProjects.map((project) => {
+                    const href = `/dashboard/${project.id}`
+                    const isActive = pathname === href
+                    return (
+                      <li key={project.id}>
+                        <Link
+                          href={href}
+                          aria-current={isActive ? 'page' : undefined}
+                          className={cn(
+                            'flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c]',
+                            isActive
+                              ? 'bg-[#eef4fc] font-medium text-[#0a0a0a]'
+                              : 'text-[#4b5563] hover:bg-[#f7f9fc] hover:text-[#0a0a0a]'
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="size-2 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: project.primaryColor ?? '#cbd5e1',
+                            }}
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {project.name}
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#94a3b8]">
+                            {project.equationCount}
+                          </span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </SignedIn>
+        </nav>
+
+        {/* Footer: Account */}
+        <div className="shrink-0 border-t border-[#e5e8ef] p-2.5">
+          <div className="flex justify-center group-hover:justify-start group-focus-within:justify-start">
+            <div className="flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-lg p-1.5 transition-colors hover:bg-[#f7f9fc] group-hover:justify-start group-focus-within:justify-start">
+              <SignedIn>
+                <UserButton
+                  showName={false}
+                  appearance={{
+                    elements: {
+                      userButtonAvatarBox: 'h-7 w-7',
+                    },
+                  }}
+                />
+              </SignedIn>
+              <ClerkLoading>
+                <div className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-[#eef1f6]" />
+              </ClerkLoading>
+
+              <div className="hidden min-w-0 flex-col group-hover:flex group-focus-within:flex">
+                <span className="truncate text-[13px] font-medium text-[#0a0a0a]">
+                  Account
+                </span>
+                <span className="truncate text-[11px] text-[#8a94a6]">
+                  Profile &amp; billing
+                </span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
       </aside>
     </div>
   )
