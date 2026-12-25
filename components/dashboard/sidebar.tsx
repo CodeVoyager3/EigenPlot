@@ -31,16 +31,22 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
   const isCalculator = pathname === '/calculator'
 
   return (
-    <aside
-      aria-label="Workspace sidebar"
+    <div
       aria-hidden={collapsed || undefined}
       className={cn(
-        'relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e5e8ef] bg-white transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none',
-        collapsed
-          ? 'pointer-events-none w-0 border-r-0 opacity-0'
-          : 'group w-16 hover:w-56 focus-within:w-56'
+        'relative z-40 h-full shrink-0 transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none',
+        collapsed ? 'pointer-events-none w-0 opacity-0' : 'w-16'
       )}
     >
+      <aside
+        aria-label="Workspace sidebar"
+        className={cn(
+          'group absolute inset-y-0 left-0 flex h-full flex-col overflow-hidden border-r border-[#e5e8ef] bg-white transition-[width,box-shadow] duration-200 ease-out motion-reduce:transition-none',
+          collapsed
+            ? 'w-0 border-r-0'
+            : 'w-16 hover:w-56 hover:shadow-[12px_0_28px_-14px_rgba(10,10,10,0.16)] focus-within:w-56 focus-within:shadow-[12px_0_28px_-14px_rgba(10,10,10,0.16)]'
+        )}
+      >
       {/* Workspace Brand Header */}
       <div className="flex h-14 shrink-0 items-center justify-center border-b border-[#e5e8ef] transition-all duration-200 group-hover:justify-start group-hover:px-3.5 group-focus-within:justify-start group-focus-within:px-3.5">
         <Link
@@ -166,6 +172,7 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
           </div>
         </div>
       </div>
-    </aside>
+      </aside>
+    </div>
   )
 }

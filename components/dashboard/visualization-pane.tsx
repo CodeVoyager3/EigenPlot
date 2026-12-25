@@ -107,29 +107,29 @@ export function VisualizationPane() {
     };
 
     return (
-        <div className="relative flex h-full flex-1 flex-col bg-white">
+        <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-white">
             {/* Top Bar (shown in normal mode; in fullscreen, floating controls appear inside the canvas) */}
             {!isFullscreen && (
-                <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#e5e8ef] bg-white px-5">
+                <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#e5e8ef] bg-white px-4 sm:px-5">
                     {/* Viewport Presets & Live Bounds */}
-                    <div className="hidden items-center gap-1.5 lg:flex">
+                    <div className="hidden min-w-0 items-center gap-1.5 xl:flex">
                         {VIEWPORT_PRESETS.map((preset) => (
                             <button
                                 key={preset.label}
                                 type="button"
                                 onClick={() => setViewport(preset.vp)}
-                                className="cursor-pointer rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-3 py-1 text-xs font-medium text-[#4b5563] transition-colors hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a]"
+                                className="shrink-0 cursor-pointer rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-3 py-1 text-xs font-medium text-[#4b5563] transition-colors hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a]"
                             >
                                 {preset.label}
                             </button>
                         ))}
-                        <span className="ml-2 font-mono text-[11px] tabular-nums text-[#8a94a6]">
+                        <span className="ml-2 truncate font-mono text-[11px] tabular-nums text-[#8a94a6]">
                             [{viewport.xMin.toFixed(1)}, {viewport.xMax.toFixed(1)}] × [
                             {viewport.yMin.toFixed(1)}, {viewport.yMax.toFixed(1)}]
                         </span>
                     </div>
 
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ml-auto flex shrink-0 items-center gap-2">
                         <Button
                             type="button"
                             variant="outline"
@@ -225,7 +225,7 @@ export function VisualizationPane() {
                     </div>
 
                     {/* Canvas Container */}
-                    <div ref={canvasWrapperRef} className="relative flex-1">
+                    <div ref={canvasWrapperRef} className="relative min-w-0 flex-1">
                         <GraphCanvas theme="light" />
 
                         {/* Right Side Zoom Controls */}
