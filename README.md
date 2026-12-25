@@ -41,29 +41,24 @@ The interface follows a unified **pure-light Swiss-editorial** design system anc
   <img src="docs/architecture.svg" alt="EigenPlot System Architecture" width="100%" />
 </p>
 
-### How the Pipeline Fits Together
+### How the Engine &amp; AI Pipeline Work
 
-1. **Client & Rendering Loop (`components/graph/graph-canvas.tsx`)**
-   - Uses a mutable `viewportRef` driving a `requestAnimationFrame` loop so panning and cursor-centered zooming stay fluid without triggering React context re-renders per pointer tick.
-   - Reads pre-clipped screen-space line segments directly from WebAssembly linear memory via `HEAPF32.subarray(...)` (zero per-frame object allocation).
-   - Falls back seamlessly to `mathjs` + JS Marching Squares if the compiled `.wasm` binary is not present.
+1. **Natural-Language → Equation Pipeline (`app/dashboard/ai-plot-action.ts`, `ml/`)**
+   - **Tier 1 (Hugging Face + Render ONNX Service)** — Loads dynamic **INT8-quantized Flan-T5-Small ONNX** weights (~80 MB) from **Hugging Face Hub** (`MODEL_REPO`) and serves `POST /translate` via FastAPI + pure `onnxruntime` on Render Free Tier (no PyTorch at inference time, fits cleanly inside 512 MB RAM).
+   - **Tier 2 (Groq LLM Fallback)** — Falls back to Groq (`GROQ_API_KEY`) with strict JSON grammar enforcement when the self-hosted service is cold-starting or unset.
+   - **Tier 3 (Local Semantic Parser)** — Zero-latency deterministic intent matcher for common curves and direct formula pass-through.
+   - **Optional Prompt Cache (`ml/supabase/prompt_cache.sql`)** — Caches repeated natural-language prompts in Supabase.
 
 2. **C++20 WebAssembly SIMD128 Engine (`engine/src/`)**
-   - **`parser.cpp`** — Pratt / Shunting-Yard compiler that parses each expression **once on edit** into a flat bytecode tape with Unicode normalization (`²`, `³`, `·`, `π`, `θ`, `−`).
-   - **`vm.cpp`** — Evaluates 4 `float` coordinates per instruction (`-msimd128`), uses **Interval Arithmetic** to cleanly split poles/asymptotes (`tan(x)`, `1/x`), and computes exact first derivatives with **Dual Numbers** + **Brent's method** roots, extrema, and intersections.
+   - **`parser.cpp`** — Pratt / Shunting-Yard compiler that parses each expression **once on edit** into a flat stack bytecode tape, classifying `y = f(x)`, `F(x, y) = 0`, `r = f(theta)`, `dy/dx`, and `vec(P, Q)`.
+   - **`vm.cpp`** — Evaluates 4 `float` coordinates per instruction (`-msimd128`), uses **Interval Arithmetic** to detect poles/asymptotes (`tan(x)`, `1/x`), and computes exact first derivatives with **Dual Numbers** + **Brent's method** roots, extrema, and intersections.
    - **`implicit_quadtree.cpp`** — Interval-arithmetic **Quadtree Marching Squares** that prunes empty macro-cells before refining zero-crossing edges with Newton-Raphson steps.
    - **`vector_field.cpp`** — Dormand–Prince **RK45** adaptive integrator for 1D ODE slope fields and 2D autonomous vector field streamlines.
-   - **`wasm_api.cpp`** — Flat C ABI exposing reusable `Float32` vertex and feature-point buffers directly to JavaScript.
+   - **`wasm_api.cpp`** — Flat C ABI exposing reusable `g_vertex_buffer` and `g_feature_points` Float32 arenas with zero `embind` copy overhead.
 
-3. **3-Tier AI Expression Compiler (`app/dashboard/ai-plot-action.ts`)**
-   - **Tier 1 (Self-Hosted Small Model)** — Calls your quantized **Flan-T5-Small ONNX** service (`EIGENPLOT_MODEL_URL`) running on pure `onnxruntime` (Render Free Tier compatible, ~80 MB INT8 weights hosted on Hugging Face Hub).
-   - **Tier 2 (Groq LLM Fallback)** — Uses `GROQ_API_KEY` with strict JSON grammar enforcement when the self-hosted model is unreachable or cold-starting.
-   - **Tier 3 (Local Semantic Parser)** — Zero-latency deterministic intent matcher for common curves, plus direct pass-through for valid mathematical expressions.
-
-4. **Auth, State & Persistence**
-   - **Clerk (`proxy.ts`)** protects `/dashboard` routes with prebuilt `<SignIn />` and `<SignUp />` catch-all routes (`/login/[[...sign-in]]`, `/signup/[[...sign-up]]`) styled to match the editorial UI, and automatically redirects signed-in users away from auth pages.
-   - **PostgreSQL + Prisma 7 (`@prisma/adapter-pg`)** persists `Project` records (including debounced viewport JSON in `Project.data`) and cascading `Equation` records (`expression`, `color`, `visible`).
-   - **SSL Normalization (`lib/db.ts`)** explicitly upgrades `sslmode=require` / `prefer` / `verify-ca` to `verify-full` for forward compatibility with `pg` v9.
+3. **Zero-Copy Canvas Renderer &amp; Persistence**
+   - **`lib/wasm-engine.ts` + `components/graph/graph-canvas.tsx`** — Reads pre-clipped `(px, py)` screen-space line segments directly from WASM linear memory (`HEAPF32.subarray(...)`) inside a `requestAnimationFrame` loop driven by a mutable `viewportRef` (falling back automatically to `mathjs` + JS Marching Squares if `.wasm` isn't built).
+   - **PostgreSQL + Prisma 7 (`@prisma/adapter-pg`, `lib/db.ts`)** — Persists `Project` viewport bounds (`data` JSON) and cascading `Equation` rows with explicit `sslmode=verify-full` normalization.
 
 ---
 
