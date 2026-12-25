@@ -45,3 +45,5 @@ next-env.d.ts
 # local ML training artifacts & datasets
 /ml/artifacts
 /ml/train/dataset.jsonl
+__pycache__/
+*.pyc
