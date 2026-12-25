@@ -1,8 +1,15 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { auth } from '@clerk/nextjs/server'
 import { SignIn } from '@clerk/nextjs'
 import { Logo } from '@/components/logo'
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const { userId } = await auth()
+  if (userId) {
+    redirect('/dashboard')
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#0a0a0a]">
       <header className="flex h-16 items-center justify-between border-b border-[#e5e8ef] px-6 sm:px-10">

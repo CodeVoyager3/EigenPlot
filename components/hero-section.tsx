@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
+import { SignedIn, SignedOut, UserButton } from '@clerk/nextjs'
 import { EigenMark } from '@/components/logo'
 import { FlipText } from '@/components/block/flip-text'
 import { HeroGraphPreview } from '@/components/landing/hero-graph-preview'
@@ -1082,12 +1083,23 @@ export default function HeroSection() {
             </div>
 
             <div className="rc-account">
-              <Link href="/login" className="rc-line" style={cssIdx(5)}>
-                Sign in
-              </Link>
-              <Link href="/calculator" className="rc-btn rc-solid" style={cssIdx(6)}>
-                Get started
-              </Link>
+              <SignedOut>
+                <Link href="/login" className="rc-line" style={cssIdx(5)}>
+                  Sign in
+                </Link>
+                <Link href="/calculator" className="rc-btn rc-solid" style={cssIdx(6)}>
+                  Get started
+                </Link>
+              </SignedOut>
+              <SignedIn>
+                <UserButton
+                  appearance={{
+                    elements: {
+                      userButtonAvatarBox: 'h-8 w-8 ring-1 ring-white/40',
+                    },
+                  }}
+                />
+              </SignedIn>
               <button
                 ref={burgerRef}
                 type="button"
