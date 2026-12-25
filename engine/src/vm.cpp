@@ -94,7 +94,9 @@ Interval iv_pow(const Interval& base, const Interval& exp_iv) {
     bool pole = base.touches_pole || exp_iv.touches_pole;
 
     // Fast path for constant integer exponents (e.g. x^2, x^3, x^-1)
-    if (exp_iv.lo == exp_iv.hi && std::floor(exp_iv.lo) == exp_iv.lo) {
+    // The magnitude limit keeps the int conversion defined (x^1e309 is infinite).
+    if (exp_iv.lo == exp_iv.hi && std::floor(exp_iv.lo) == exp_iv.lo &&
+        std::fabs(exp_iv.lo) <= 1e6) {
         int n = static_cast<int>(exp_iv.lo);
         if (n == 0) return {1.0, 1.0, true, pole};
         if (n == 1) return base;
@@ -132,7 +134,7 @@ Interval iv_pow(const Interval& base, const Interval& exp_iv) {
 } // namespace
 
 double eval_scalar(const std::vector<Instruction>& bc, double x, double y, const double* params) {
-    double stack[64];
+    double stack[kMaxStackDepth];
     int sp = 0;
 
     for (const auto& inst : bc) {
@@ -185,7 +187,7 @@ void eval_batch_x(
     size_t i = 0;
 #ifdef __wasm_simd128__
     for (; i + 4 <= count; i += 4) {
-        v128_t stack[64];
+        v128_t stack[kMaxStackDepth];
         int sp = 0;
         v128_t vx = wasm_v128_load(x_in + i);
 
@@ -283,7 +285,7 @@ void eval_batch_x(
 }
 
 Dual eval_dual_x(const std::vector<Instruction>& bc, double x, double y, const double* params) {
-    Dual stack[64];
+    Dual stack[kMaxStackDepth];
     int sp = 0;
 
     for (const auto& inst : bc) {
@@ -386,7 +388,7 @@ Dual eval_dual_x(const std::vector<Instruction>& bc, double x, double y, const d
 }
 
 Grad2D eval_grad_xy(const std::vector<Instruction>& bc, double x, double y, const double* params) {
-    Grad2D stack[64];
+    Grad2D stack[kMaxStackDepth];
     int sp = 0;
 
     for (const auto& inst : bc) {
@@ -505,7 +507,7 @@ Interval eval_interval(
     Interval y_iv,
     const double* params
 ) {
-    Interval stack[64];
+    Interval stack[kMaxStackDepth];
     int sp = 0;
 
     for (const auto& inst : bc) {

@@ -297,6 +297,36 @@ void fold_constants(std::vector<Instruction>& bc) {
     bc.swap(opt);
 }
 
+// The VM evaluators use fixed-size stacks and do no bounds checks of their own,
+// so bytecode must be proven safe here: no underflow, never deeper than
+// kMaxStackDepth, and exactly one result.
+bool verify_stack(const std::vector<Instruction>& bc) {
+    int depth = 0;
+    for (const auto& inst : bc) {
+        switch (inst.op) {
+            case OpCode::OP_PUSH_CONST:
+            case OpCode::OP_PUSH_X:
+            case OpCode::OP_PUSH_Y:
+            case OpCode::OP_PUSH_T:
+            case OpCode::OP_PUSH_PARAM:
+                if (++depth > kMaxStackDepth) return false;
+                break;
+            case OpCode::OP_ADD:
+            case OpCode::OP_SUB:
+            case OpCode::OP_MUL:
+            case OpCode::OP_DIV:
+            case OpCode::OP_POW:
+                if (depth < 2) return false;
+                --depth;
+                break;
+            default: // every other opcode is unary
+                if (depth < 1) return false;
+                break;
+        }
+    }
+    return depth == 1;
+}
+
 bool compile_single_formula(
     const std::string& formula,
     std::vector<Instruction>& out_bc,
@@ -379,7 +409,9 @@ bool compile_single_formula(
             int p1 = precedence(tok);
             bool right_assoc = is_right_associative(tok);
 
-            while (!op_stack.empty()) {
+            // A prefix minus has no left operand, so it must not pop anything.
+            // Popping here turned 2^-x into "2 ^ x neg" and underflowed the VM stack.
+            while (tok.type != TokenType::UNARY_MINUS && !op_stack.empty()) {
                 const Token& top = op_stack.back();
                 if (top.type == TokenType::LPAREN) break;
 
@@ -413,6 +445,9 @@ bool compile_single_formula(
     }
 
     fold_constants(bc);
+    if (!verify_stack(bc)) {
+        return false;
+    }
     out_bc = std::move(bc);
     return true;
 }
