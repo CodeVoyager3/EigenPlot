@@ -235,20 +235,25 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
   )
 
   return (
-    <div className="flex h-full flex-col">
-      {/* Panelo Top Breadcrumb Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--hairline)] bg-background/80 px-6 backdrop-blur-md">
-        <div className="flex items-center gap-2 text-[13.5px]">
-          <span className="text-muted-foreground">Workspace</span>
-          <ChevronRight className="size-3.5 text-muted-foreground/60" aria-hidden="true" />
-          <span className="font-semibold text-foreground">Projects</span>
-          <span className="ml-1 rounded-md border border-[var(--hairline)] bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+    <div className="flex h-full flex-col bg-white text-[#0a0a0a]">
+      {/* Editorial Top Breadcrumb Header */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#e5e8ef] bg-white px-6">
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="text-[#8a94a6]">EigenPlot</span>
+          <ChevronRight className="size-3.5 text-[#8a94a6]/70" aria-hidden="true" />
+          <span className="font-medium text-[#0a0a0a]">Projects</span>
+          <span className="ml-1 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#4b5563]">
             {projects.length}
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg text-xs">
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc]"
+          >
             <Link href="/calculator">
               <Grid2x2 className="size-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Open Studio</span>
@@ -257,7 +262,11 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
 
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
-              <Button type="button" size="sm" className="h-8 cursor-pointer gap-1.5 rounded-lg text-xs">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-3.5 text-xs font-medium text-white hover:bg-[#3b588c]"
+              >
                 <CirclePlus className="size-3.5" aria-hidden="true" />
                 <span>New Project</span>
               </Button>
@@ -304,80 +313,72 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
       </header>
 
       {/* Scrollable Workspace Content */}
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto max-w-6xl space-y-6">
-          {/* Panelo KPI Stat Cards */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+      <div className="flex-1 overflow-y-auto px-6 py-7">
+        <div className="mx-auto max-w-6xl space-y-7">
+          {/* Editorial KPI Hairline Strip */}
+          <div className="grid grid-cols-1 border-t border-l border-[#e5e8ef] sm:grid-cols-2 lg:grid-cols-4">
+            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
                 <span>Total Projects</span>
-                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-blue-border)] bg-[var(--tone-blue-bg)] text-[var(--tone-blue-fg)]">
-                  <Folder className="size-3.5" aria-hidden="true" />
-                </span>
+                <Folder className="size-3.5 text-[#3b588c]" aria-hidden="true" />
               </div>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="text-3xl font-normal tracking-tight tabular-nums text-[#0a0a0a]">
                   {projects.length}
                 </span>
-                <span className="text-xs text-muted-foreground">workspaces</span>
+                <span className="text-xs text-[#6b7280]">workspaces</span>
               </div>
             </div>
 
-            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
                 <span>Plotted Equations</span>
-                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-violet-border)] bg-[var(--tone-violet-bg)] text-[var(--tone-violet-fg)]">
-                  <Sparkle className="size-3.5" aria-hidden="true" />
-                </span>
+                <Sparkle className="size-3.5 text-[#dd6f86]" aria-hidden="true" />
               </div>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="text-3xl font-normal tracking-tight tabular-nums text-[#0a0a0a]">
                   {totalEquations}
                 </span>
-                <span className="text-xs text-muted-foreground">expressions saved</span>
+                <span className="text-xs text-[#6b7280]">expressions saved</span>
               </div>
             </div>
 
-            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
                 <span>Active Graphs</span>
-                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-green-border)] bg-[var(--tone-green-bg)] text-[var(--tone-green-fg)]">
-                  <CircleCheck className="size-3.5" aria-hidden="true" />
-                </span>
+                <CircleCheck className="size-3.5 text-[#3b588c]" aria-hidden="true" />
               </div>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="text-3xl font-normal tracking-tight tabular-nums text-[#0a0a0a]">
                   {activeProjectsCount}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-[#6b7280]">
                   of {projects.length || 0} populated
                 </span>
               </div>
             </div>
 
-            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
                 <span>Rendering Engine</span>
-                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-cyan-border)] bg-[var(--tone-cyan-bg)] text-[var(--tone-cyan-fg)]">
-                  <Grid2x2 className="size-3.5" aria-hidden="true" />
-                </span>
+                <Grid2x2 className="size-3.5 text-[#4f73b3]" aria-hidden="true" />
               </div>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-semibold tracking-tight text-foreground">
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="text-3xl font-normal tracking-tight text-[#0a0a0a]">
                   60 FPS
                 </span>
-                <span className="text-xs text-muted-foreground">WASM / Canvas</span>
+                <span className="text-xs text-[#6b7280]">WASM / Canvas</span>
               </div>
             </div>
           </div>
 
-          {/* Panelo View Tabs & Toolbar */}
-          <div className="flex flex-col gap-3 border-b border-[var(--hairline)] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+          {/* Editorial View Tabs & Toolbar */}
+          <div className="flex flex-col gap-3 border-b border-[#e5e8ef] pb-4 lg:flex-row lg:items-center lg:justify-between">
             {/* View Switcher (Overview | List | Table) */}
             <div
               role="tablist"
               aria-label="Project views"
-              className="inline-flex w-fit items-center gap-1 rounded-lg border border-border/70 bg-muted/40 p-1"
+              className="inline-flex w-fit items-center gap-1 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] p-1"
             >
               {(
                 [
@@ -396,10 +397,10 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
                     aria-selected={active}
                     onClick={() => setViewMode(tab.id)}
                     className={cn(
-                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors',
                       active
-                        ? 'bg-background text-foreground shadow-2xs'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? 'bg-[#0a0a0a] text-white'
+                        : 'text-[#4b5563] hover:text-[#0a0a0a]'
                     )}
                   >
                     <Icon className="size-3.5" aria-hidden="true" />
@@ -550,28 +551,32 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
               </div>
             </div>
           ) : viewMode === 'overview' ? (
-            /* Panelo Overview Cards */
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredProjects.map((project) => (
+            /* Editorial Hairline Project Cards */
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {filteredProjects.map((project, idx) => (
                 <div
                   key={project.id}
-                  className="group flex flex-col justify-between rounded-xl border border-border/80 bg-card p-4 shadow-2xs transition-[border-color,box-shadow] duration-150 hover:border-foreground/20 hover:shadow-sm"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-[#e5e8ef] bg-white p-5 transition-colors duration-150 hover:border-[#cfd7e6] hover:bg-[#fafbfd]"
                 >
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-[#3b588c] via-[#7fa7e6] to-[#f7b09c] opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                  />
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <Link
                         href={`/dashboard/${project.id}`}
-                        className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c]"
                       >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--tone-blue-border)] bg-[var(--tone-blue-bg)] text-[var(--tone-blue-fg)]">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-md border border-[#dce3f0] bg-[#eef4fc] text-[#3b588c]">
                           <Folder className="size-4" aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
-                          <h2 className="truncate text-[14.5px] font-semibold text-foreground group-hover:text-primary">
+                          <h2 className="truncate text-[14.5px] font-medium text-[#0a0a0a] group-hover:text-[#3b588c]">
                             {project.name}
                           </h2>
-                          <p className="text-[11.5px] text-muted-foreground">
-                            {formatRelativeDate(project.updatedAt)}
+                          <p className="text-[11px] text-[#8a94a6]">
+                            {String(idx + 1).padStart(2, '0')} · {formatRelativeDate(project.updatedAt)}
                           </p>
                         </div>
                       </Link>
@@ -581,13 +586,13 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
 
                     <Link
                       href={`/dashboard/${project.id}`}
-                      className="mt-4 block space-y-1.5 rounded-lg"
+                      className="mt-4 block space-y-1.5 rounded-md"
                     >
                       {project.equations.length > 0 ? (
                         project.equations.map((eq) => (
                           <div
                             key={eq.id}
-                            className="flex items-center gap-2 rounded-md border border-[var(--hairline)] bg-muted/35 px-2.5 py-1.5 font-mono text-xs text-foreground/80"
+                            className="flex items-center gap-2 rounded-md border border-[#e5e8ef] bg-[#f7f9fc] px-2.5 py-1.5 font-mono text-xs text-[#0a0a0a]"
                           >
                             <span
                               className="size-2 shrink-0 rounded-full"
@@ -598,21 +603,21 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
                           </div>
                         ))
                       ) : (
-                        <div className="rounded-md border border-dashed border-[var(--hairline)] px-2.5 py-3 text-center text-xs text-muted-foreground">
+                        <div className="rounded-md border border-dashed border-[#e5e8ef] px-2.5 py-3 text-center text-xs text-[#8a94a6]">
                           Empty canvas — click to plot
                         </div>
                       )}
                     </Link>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-[var(--hairline)] pt-3 text-xs text-muted-foreground">
-                    <span className="tabular-nums">
+                  <div className="mt-4 flex items-center justify-between border-t border-[#e5e8ef] pt-3 text-xs text-[#6b7280]">
+                    <span className="font-mono text-[11px] tabular-nums">
                       {project.equationCount}{' '}
                       {project.equationCount === 1 ? 'equation' : 'equations'}
                     </span>
                     <Link
                       href={`/dashboard/${project.id}`}
-                      className="inline-flex items-center gap-1 font-medium text-foreground/80 transition-colors hover:text-foreground"
+                      className="inline-flex items-center gap-1 font-medium text-[#0a0a0a] transition-colors hover:text-[#3b588c]"
                     >
                       <span>Open</span>
                       <ArrowUpRight className="size-3.5" aria-hidden="true" />

@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useMemo, useState } from 'react'
-import { Eye, EyeOff, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Eye, EyeOff, SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface CurveConfig {
@@ -15,25 +15,25 @@ const CURVES: CurveConfig[] = [
   {
     id: 'damped',
     label: 'y = e^(-0.15x) · sin(a·x)',
-    color: '#3b82f6',
+    color: '#3b588c',
     fn: (x, a) => Math.exp(-0.15 * Math.abs(x)) * Math.sin(a * x) * 2.2,
   },
   {
     id: 'wave',
     label: 'y = 0.8 · cos(x)',
-    color: '#10b981',
+    color: '#dd6f86',
     fn: (x) => 0.8 * Math.cos(x),
   },
   {
     id: 'parabola',
     label: 'y = 0.12x² - 1.4',
-    color: '#f59e0b',
+    color: '#6b9be0',
     fn: (x) => 0.12 * x * x - 1.4,
   },
 ]
 
-const WIDTH = 720
-const HEIGHT = 360
+const WIDTH = 820
+const HEIGHT = 460
 const X_MIN = -6
 const X_MAX = 6
 const Y_MIN = -3
@@ -78,29 +78,28 @@ export function HeroGraphPreview() {
   )
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border/80 bg-background shadow-sm">
-      {/* Top window bar */}
-      <div className="flex items-center justify-between border-b border-border/70 bg-muted/40 px-4 py-2.5">
+    <div className="overflow-hidden rounded-lg border border-[#e5e8ef] bg-white">
+      {/* Top bar */}
+      <div className="flex items-center justify-between border-b border-[#e5e8ef] bg-[#f7f9fc] px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="size-2.5 rounded-full bg-zinc-400/50" />
-          <span className="size-2.5 rounded-full bg-zinc-400/50" />
-          <span className="size-2.5 rounded-full bg-zinc-400/50" />
-          <span className="ml-2 font-mono text-xs text-muted-foreground">
+          <span className="size-2 rounded-full bg-[#3b588c]" />
+          <span className="size-2 rounded-full bg-[#7fa7e6]" />
+          <span className="size-2 rounded-full bg-[#dd6f86]" />
+          <span className="ml-2 font-mono text-[11px] text-[#6b7280]">
             eigenplot — harmonic-analysis.ep
           </span>
         </div>
-        <div className="hidden items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex">
-          <Sparkles className="size-3 text-primary" aria-hidden="true" />
-          <span>Interactive Preview</span>
-        </div>
+        <span className="hidden font-mono text-[11px] text-[#3b588c] sm:inline">
+          LIVE PREVIEW
+        </span>
       </div>
 
       {/* Main split workspace */}
-      <div className="grid lg:grid-cols-12">
+      <div className="grid md:grid-cols-12">
         {/* Equation List Sidebar */}
-        <div className="flex flex-col justify-between border-b border-border/70 bg-card/60 p-4 lg:col-span-4 lg:border-r lg:border-b-0">
+        <div className="flex flex-col justify-between border-b border-[#e5e8ef] bg-[#fafbfd] p-6 md:col-span-4 md:border-r md:border-b-0">
           <div className="space-y-2.5">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
               Expressions
             </p>
             {CURVES.map((curve) => {
@@ -114,10 +113,10 @@ export function HeroGraphPreview() {
                   }
                   aria-pressed={isOn}
                   className={cn(
-                    'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-left font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c]',
                     isOn
-                      ? 'border-border bg-background text-foreground shadow-2xs'
-                      : 'border-transparent bg-muted/40 text-muted-foreground opacity-60'
+                      ? 'border-[#dce3f0] bg-white text-[#0a0a0a]'
+                      : 'border-transparent bg-transparent text-[#8a94a6] opacity-65'
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -129,9 +128,9 @@ export function HeroGraphPreview() {
                     <span className="truncate">{curve.label}</span>
                   </span>
                   {isOn ? (
-                    <Eye className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <Eye className="size-4 shrink-0 text-[#4b5563]" aria-hidden="true" />
                   ) : (
-                    <EyeOff className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <EyeOff className="size-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
                   )}
                 </button>
               )
@@ -139,13 +138,13 @@ export function HeroGraphPreview() {
           </div>
 
           {/* Parameter Slider */}
-          <div className="mt-5 rounded-lg border border-border/70 bg-muted/30 p-3">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <div className="mt-6 rounded-md border border-[#e5e8ef] bg-white p-4">
+            <div className="mb-2.5 flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#0a0a0a]">
+                <SlidersHorizontal className="size-3.5 text-[#3b588c]" aria-hidden="true" />
                 <span>Parameter a</span>
               </span>
-              <span className="font-mono tabular-nums text-foreground">
+              <span className="font-mono tabular-nums text-[#3b588c]">
                 {freq.toFixed(1)}
               </span>
             </div>
@@ -157,13 +156,13 @@ export function HeroGraphPreview() {
               step={0.1}
               value={freq}
               onChange={(e) => setFreq(parseFloat(e.target.value))}
-              className="h-1.5 w-full cursor-pointer accent-primary"
+              className="h-1.5 w-full cursor-pointer accent-[#3b588c]"
             />
           </div>
         </div>
 
         {/* Coordinate Plane SVG */}
-        <div className="relative bg-background p-3 sm:p-4 lg:col-span-8">
+        <div className="relative bg-white p-5 sm:p-6 md:col-span-8">
           <svg
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             className="h-full w-full select-none"
@@ -178,7 +177,7 @@ export function HeroGraphPreview() {
                 y1={0}
                 x2={toSvgX(x)}
                 y2={HEIGHT}
-                className="stroke-border/50"
+                stroke="#eef1f6"
                 strokeWidth={1}
               />
             ))}
@@ -191,7 +190,7 @@ export function HeroGraphPreview() {
                 y1={toSvgY(y)}
                 x2={WIDTH}
                 y2={toSvgY(y)}
-                className="stroke-border/50"
+                stroke="#eef1f6"
                 strokeWidth={1}
               />
             ))}
@@ -202,7 +201,7 @@ export function HeroGraphPreview() {
               y1={toSvgY(0)}
               x2={WIDTH}
               y2={toSvgY(0)}
-              className="stroke-muted-foreground/50"
+              stroke="#cbd5e1"
               strokeWidth={1.5}
             />
             <line
@@ -210,7 +209,7 @@ export function HeroGraphPreview() {
               y1={0}
               x2={toSvgX(0)}
               y2={HEIGHT}
-              className="stroke-muted-foreground/50"
+              stroke="#cbd5e1"
               strokeWidth={1.5}
             />
 
@@ -223,7 +222,7 @@ export function HeroGraphPreview() {
                     d={curve.d}
                     fill="none"
                     stroke={curve.color}
-                    strokeWidth={2.5}
+                    strokeWidth={2.4}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />

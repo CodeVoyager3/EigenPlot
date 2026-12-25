@@ -19,8 +19,8 @@ export const metadata: Metadata = {
   description:
     "Plot functions, implicit curves, and vector fields at 60fps with natural language math input and real-time analysis.",
   icons: {
-    icon: "/logo.png",
-    shortcut: "/logo.png",
+    icon: "/eigenplot-mark.svg",
+    shortcut: "/eigenplot-mark.svg",
     apple: "/logo.png",
   },
 };
@@ -31,15 +31,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ClerkProvider>
+    <ClerkProvider
+      signInUrl="/login"
+      signUpUrl="/signup"
+      afterSignOutUrl="/"
+    >
       <html lang="en" suppressHydrationWarning>
         <body
-          className={`${geistSans.variable} ${geistMono.variable} antialiased bg-[#F9FAFB] dark:bg-background`}
+          className={`${geistSans.variable} ${geistMono.variable} antialiased bg-white text-[#0a0a0a]`}
         >
           <ThemeProvider
             attribute="class"
-            defaultTheme="system"
-            enableSystem
+            defaultTheme="light"
+            forcedTheme="light"
+            enableSystem={false}
             disableTransitionOnChange
           >
             {children}

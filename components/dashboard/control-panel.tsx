@@ -35,12 +35,12 @@ const QUICK_PROMPTS = [
 ];
 
 const COLORS = [
-    '#2563eb', // blue-600
-    '#dc2626', // red-600
-    '#16a34a', // green-600
-    '#9333ea', // purple-600
-    '#ea580c', // orange-600
-    '#0891b2', // cyan-600
+    '#3b588c', // hero sky-deep
+    '#dd6f86', // hero blossom
+    '#4f73b3', // hero sky
+    '#0f766e', // teal-700
+    '#d97706', // amber-600
+    '#7c3aed', // violet-600
 ];
 
 export function ControlPanel() {
@@ -203,19 +203,22 @@ export function ControlPanel() {
             aria-label="Expressions and AI prompt panel"
             aria-hidden={isFullscreen || undefined}
             className={cn(
-                'relative z-20 flex h-full shrink-0 flex-col overflow-hidden border-r border-border bg-card/50 backdrop-blur-md transition-all duration-200 ease-out motion-reduce:transition-none',
+                'relative z-20 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e5e8ef] bg-[#fafbfd] transition-all duration-200 ease-out motion-reduce:transition-none',
                 isFullscreen
                     ? 'w-0 border-r-0 opacity-0 pointer-events-none'
                     : 'w-84 sm:w-96 md:w-[400px]'
             )}
         >
             {/* Attached Header */}
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--hairline)] px-4">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#e5e8ef] bg-white px-4">
                 <div className="flex items-center gap-2">
-                    <h2 className="text-[14px] font-semibold tracking-tight text-foreground">
+                    <h2 className="text-[13.5px] font-medium tracking-tight text-[#0a0a0a]">
                         Expressions
                     </h2>
-                    <Badge variant="secondary" className="rounded-md px-1.5 py-0.5 text-[11px] tabular-nums">
+                    <Badge
+                        variant="secondary"
+                        className="rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#4b5563]"
+                    >
                         <CountUp to={equations.length} duration={0.4} trigger="load" />
                     </Badge>
                 </div>
@@ -278,8 +281,8 @@ export function ControlPanel() {
                                     className={cn(
                                         'h-8 w-8 rounded-lg',
                                         isKeypadOpen
-                                            ? 'bg-primary/10 text-primary'
-                                            : 'text-muted-foreground hover:text-foreground'
+                                            ? 'bg-[#eef4fc] text-[#3b588c]'
+                                            : 'text-[#6b7280] hover:bg-[#f7f9fc] hover:text-[#0a0a0a]'
                                     )}
                                 >
                                     <Keyboard className="h-4 w-4" aria-hidden="true" />
@@ -295,14 +298,14 @@ export function ControlPanel() {
 
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
                 {/* AI Prompt Section (Attached inside the left dock) */}
-                <div className="space-y-2.5 rounded-2xl border border-border/70 bg-background/80 p-3 shadow-2xs">
+                <div className="space-y-2.5 rounded-lg border border-[#e5e8ef] bg-white p-3">
                     <div className="flex items-center gap-2">
                         <button
                             type="button"
                             onClick={handleAIPrompt}
                             disabled={isGenerating}
                             aria-label="Generate plot with AI"
-                            className="cursor-pointer text-primary hover:opacity-80 disabled:opacity-50"
+                            className="cursor-pointer text-[#dd6f86] hover:opacity-80 disabled:opacity-50"
                         >
                             {isGenerating ? (
                                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -316,7 +319,7 @@ export function ControlPanel() {
                             disabled={isGenerating}
                             type="text"
                             placeholder="Ask EigenPlot (e.g. pendulum phase portrait)..."
-                            className="h-8 flex-1 border-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none disabled:opacity-60"
+                            className="h-8 flex-1 border-none bg-transparent text-sm text-[#0a0a0a] placeholder:text-[#8a94a6] focus:outline-none disabled:opacity-60"
                         />
                     </div>
 
@@ -328,7 +331,7 @@ export function ControlPanel() {
                                 type="button"
                                 disabled={isGenerating}
                                 onClick={() => void runPrompt(preset.prompt)}
-                                className="cursor-pointer rounded-full border border-border/80 bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                                className="cursor-pointer rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2.5 py-0.5 text-[11px] font-medium text-[#4b5563] transition-colors hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a]"
                             >
                                 {preset.label}
                             </button>
@@ -336,7 +339,7 @@ export function ControlPanel() {
                     </div>
 
                     {aiSummary && (
-                        <div className="rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-foreground/90">
+                        <div className="rounded-md border border-[#dce3f0] bg-[#eef4fc] px-2.5 py-1.5 text-xs text-[#0a0a0a]">
                             {aiSummary}
                         </div>
                     )}
@@ -344,18 +347,18 @@ export function ControlPanel() {
 
                 {/* Equation List */}
                 <div className="-mx-2 flex-1 overflow-y-auto px-2 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-border">
-                    <div className="space-y-2.5 pb-4">
+                    <div className="space-y-2 pb-4">
                         {equations.map((eq, index) => (
                             <div
                                 key={eq.id}
                                 className={cn(
-                                    'group relative flex items-center gap-2.5 rounded-xl border bg-background/90 p-3 transition-all hover:shadow-xs focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15',
+                                    'group relative flex items-center gap-2.5 rounded-lg border bg-white p-3 transition-colors focus-within:border-[#3b588c] focus-within:ring-2 focus-within:ring-[#3b588c]/15',
                                     activeEqId === eq.id && isKeypadOpen
-                                        ? 'border-primary/70 ring-2 ring-primary/10'
-                                        : 'border-border/80'
+                                        ? 'border-[#3b588c] ring-2 ring-[#3b588c]/10'
+                                        : 'border-[#e5e8ef] hover:border-[#cfd7e6]'
                                 )}
                             >
-                                <span className="w-4 text-right text-xs font-medium tabular-nums text-muted-foreground">
+                                <span className="w-4 text-right font-mono text-[11px] tabular-nums text-[#8a94a6]">
                                     {index + 1}.
                                 </span>
 
@@ -371,7 +374,7 @@ export function ControlPanel() {
                                     }}
                                     onChange={(e) => updateEquation(eq.id, e.target.value)}
                                     placeholder="y = f(x), x²+y²=16, vec(P,Q)..."
-                                    className="min-w-0 flex-1 border-none bg-transparent font-mono text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none"
+                                    className="min-w-0 flex-1 border-none bg-transparent font-mono text-sm text-[#0a0a0a] placeholder:text-[#9ca3af] focus:outline-none"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             addEquation('');
@@ -386,7 +389,7 @@ export function ControlPanel() {
                                     <button
                                         type="button"
                                         aria-label="Cycle equation color"
-                                        className="h-4 w-4 cursor-pointer rounded-md border border-border/60 shadow-2xs transition-transform hover:scale-110"
+                                        className="h-3.5 w-3.5 cursor-pointer rounded-full border border-black/10 transition-transform hover:scale-110"
                                         style={{ backgroundColor: eq.color }}
                                         onClick={() => cycleColor(eq.id, eq.color)}
                                     />
@@ -397,12 +400,12 @@ export function ControlPanel() {
                                         onClick={() => toggleVisibility(eq.id)}
                                         className={cn(
                                             'relative h-5 w-9 cursor-pointer rounded-full p-0.5 transition-colors',
-                                            eq.visible ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+                                            eq.visible ? 'bg-[#3b588c]' : 'bg-[#d1d5db]'
                                         )}
                                     >
                                         <div
                                             className={cn(
-                                                'h-4 w-4 rounded-full bg-white shadow-sm transition-transform',
+                                                'h-4 w-4 rounded-full bg-white shadow-xs transition-transform',
                                                 eq.visible ? 'translate-x-4' : 'translate-x-0'
                                             )}
                                         />
@@ -412,7 +415,7 @@ export function ControlPanel() {
                                         type="button"
                                         aria-label="Delete equation"
                                         onClick={() => removeEquation(eq.id)}
-                                        className="cursor-pointer p-1 text-muted-foreground transition-colors hover:text-destructive"
+                                        className="cursor-pointer p-1 text-[#8a94a6] transition-colors hover:text-[#dc2626]"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
@@ -425,7 +428,7 @@ export function ControlPanel() {
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8 gap-1.5 rounded-full text-xs text-muted-foreground hover:text-foreground"
+                                className="h-8 gap-1.5 rounded-full border-[#e5e8ef] bg-white px-4 text-xs font-medium text-[#4b5563] hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a]"
                                 onClick={() => addEquation('')}
                             >
                                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />

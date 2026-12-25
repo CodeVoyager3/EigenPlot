@@ -1,6 +1,6 @@
 import Link from 'next/link'
-import Image from 'next/image'
-import { Logo } from '@/components/logo'
+import { EigenMark } from '@/components/logo'
+import { FlipText } from '@/components/block/flip-text'
 
 const productLinks = [
   { title: 'Calculator', href: '/calculator' },
@@ -19,57 +19,67 @@ const capabilityLinks = [
 ]
 
 const resourceLinks = [
-  { title: 'Interactive Preview', href: '#main-content' },
+  { title: 'Interactive Preview', href: '#preview' },
   { title: 'Symbolic Pipeline', href: '#ai' },
   { title: 'Student Plan', href: '#pricing' },
   { title: 'Research Teams', href: '#pricing' },
 ]
 
 const accountLinks = [
-  { title: 'Log In', href: '/login' },
+  { title: 'Sign In', href: '/login' },
   { title: 'Sign Up', href: '/signup' },
   { title: 'Forgot Password', href: '/forgot-password' },
 ]
 
 export default function FooterSection() {
   return (
-    <footer className="relative overflow-hidden pt-28 pb-12 md:pt-36 md:pb-16">
-      {/* Seamless background image matching the hero */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <Image
-          src="/background.jpg"
-          alt=""
-          fill
-          quality={85}
-          sizes="100vw"
-          className="object-cover object-bottom opacity-45 dark:opacity-35"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-background via-background/50 to-background/85" />
-      </div>
+    <footer className="rc-footer">
+      <div className="rc-footer-bg" aria-hidden="true" />
+      <div className="rc-footer-scrim" aria-hidden="true" />
 
-      <div className="relative z-10 mx-auto max-w-6xl px-6 space-y-14">
+      <div className="rc-container relative z-10 space-y-12">
+        {/* Top Editorial Meta Strip */}
+        <div className="flex items-center justify-between border-b border-white/20 pb-4 text-[11px] font-medium tracking-wide text-white/75">
+          <span>EigenPlot / Index</span>
+          <span className="hidden sm:inline">C++20 WebAssembly · AI Symbolic Engine</span>
+          <span>2026</span>
+        </div>
+
         {/* Main Footer Grid */}
         <div className="grid grid-cols-2 gap-10 md:grid-cols-12">
           {/* Brand Column */}
           <div className="col-span-2 space-y-5 md:col-span-4">
-            <Link href="/" aria-label="EigenPlot Home" className="inline-block">
-              <Logo />
+            <Link
+              href="/"
+              aria-label="EigenPlot Home"
+              className="inline-flex items-center gap-2.5 select-none text-white"
+            >
+              <EigenMark className="size-7 text-white" aria-hidden="true" />
+              <FlipText className="text-base font-semibold tracking-[0.12em] text-white drop-shadow-xs">
+                EIGENPLOT
+              </FlipText>
             </Link>
-            <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
-              High-performance mathematical graphing and AI-assisted symbolic analysis.
-              Designed for students, educators, and research teams.
+
+            <p className="max-w-xs text-sm leading-relaxed text-white/85">
+              High-performance mathematical graphing and AI-assisted symbolic
+              analysis. Designed for students, educators, and research teams.
             </p>
-            <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/60 px-3 py-1 text-xs text-muted-foreground backdrop-blur-sm">
-              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/30 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-md">
+              <span
+                className="size-1.5 rounded-full bg-[#f7b09c]"
+                aria-hidden="true"
+              />
               <span>60fps Symbolic &amp; Implicit Engine</span>
             </div>
+
             <div className="flex items-center gap-4 pt-1">
               <Link
                 href="https://x.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="X (Twitter)"
-                className="text-muted-foreground transition-colors hover:text-foreground"
+                className="text-white/80 transition-colors hover:text-white"
               >
                 <svg className="size-4.5" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -83,7 +93,7 @@ export default function FooterSection() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="GitHub"
-                className="text-muted-foreground transition-colors hover:text-foreground"
+                className="text-white/80 transition-colors hover:text-white"
               >
                 <svg className="size-4.5" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -97,7 +107,7 @@ export default function FooterSection() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="LinkedIn"
-                className="text-muted-foreground transition-colors hover:text-foreground"
+                className="text-white/80 transition-colors hover:text-white"
               >
                 <svg className="size-4.5" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -111,7 +121,7 @@ export default function FooterSection() {
 
           {/* Product */}
           <div className="space-y-3.5 md:col-span-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
               Product
             </h3>
             <ul className="space-y-2.5 text-sm">
@@ -119,7 +129,7 @@ export default function FooterSection() {
                 <li key={link.title}>
                   <Link
                     href={link.href}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
+                    className="text-white/80 transition-colors hover:text-white"
                   >
                     {link.title}
                   </Link>
@@ -130,7 +140,7 @@ export default function FooterSection() {
 
           {/* Capabilities */}
           <div className="space-y-3.5 md:col-span-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
               Capabilities
             </h3>
             <ul className="space-y-2.5 text-sm">
@@ -138,7 +148,7 @@ export default function FooterSection() {
                 <li key={link.title}>
                   <Link
                     href={link.href}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
+                    className="text-white/80 transition-colors hover:text-white"
                   >
                     {link.title}
                   </Link>
@@ -149,7 +159,7 @@ export default function FooterSection() {
 
           {/* Resources */}
           <div className="space-y-3.5 md:col-span-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
               Resources
             </h3>
             <ul className="space-y-2.5 text-sm">
@@ -157,7 +167,7 @@ export default function FooterSection() {
                 <li key={link.title}>
                   <Link
                     href={link.href}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
+                    className="text-white/80 transition-colors hover:text-white"
                   >
                     {link.title}
                   </Link>
@@ -168,7 +178,7 @@ export default function FooterSection() {
 
           {/* Account */}
           <div className="space-y-3.5 md:col-span-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
               Account
             </h3>
             <ul className="space-y-2.5 text-sm">
@@ -176,7 +186,7 @@ export default function FooterSection() {
                 <li key={link.title}>
                   <Link
                     href={link.href}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
+                    className="text-white/80 transition-colors hover:text-white"
                   >
                     {link.title}
                   </Link>
@@ -187,9 +197,9 @@ export default function FooterSection() {
         </div>
 
         {/* Bottom Copyright & Mathematical Motif */}
-        <div className="flex flex-col items-center justify-between gap-4 border-t border-border/40 pt-8 text-xs text-muted-foreground sm:flex-row">
+        <div className="flex flex-col items-center justify-between gap-4 border-t border-white/20 pt-8 text-xs text-white/80 sm:flex-row">
           <span>© {new Date().getFullYear()} EigenPlot. All rights reserved.</span>
-          <div className="flex items-center gap-6 font-mono text-[11px] text-muted-foreground/80">
+          <div className="flex items-center gap-6 font-mono text-[11px] text-white/75">
             <span>∇ × F = 0</span>
             <span>·</span>
             <span>e^(iπ) + 1 = 0</span>

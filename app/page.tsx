@@ -7,12 +7,14 @@ import Pricing from '@/components/pricing'
 
 export default function Page() {
   return (
-    <div>
+    <div className="rc-page">
       <HeroSection />
-      <Features />
-      <ContentSection/>
-      <Pricing/>
-      <FooterSection/>
+      <div className="rc-page-body">
+        <Features />
+        <ContentSection />
+        <Pricing />
+        <FooterSection />
+      </div>
     </div>
   )
 }

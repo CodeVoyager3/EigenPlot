@@ -10,12 +10,9 @@ import {
     Minus,
     Plus,
     Share2,
-    Sun,
-    Moon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GraphCanvas } from '@/components/graph/graph-canvas';
-import { useTheme } from 'next-themes';
 import { useGraph, type Viewport } from '@/hooks/use-graph';
 import { encodeGraphState } from '@/lib/graph-share';
 import { cn } from '@/lib/utils';
@@ -28,7 +25,6 @@ const VIEWPORT_PRESETS: { label: string; vp: Viewport }[] = [
 ];
 
 export function VisualizationPane() {
-    const { setTheme, theme, resolvedTheme } = useTheme();
     const {
         equations,
         viewport,
@@ -40,8 +36,6 @@ export function VisualizationPane() {
     } = useGraph();
     const canvasWrapperRef = useRef<HTMLDivElement>(null);
     const [copied, setCopied] = useState(false);
-
-    const activeTheme = resolvedTheme ?? theme;
 
     // Keyboard shortcut: 'F' toggles fullscreen when not typing; 'Escape' exits fullscreen
     useEffect(() => {
@@ -101,7 +95,7 @@ export function VisualizationPane() {
         const ctx = exportCanvas.getContext('2d');
         if (!ctx) return;
 
-        ctx.fillStyle = activeTheme === 'dark' ? '#09090b' : '#ffffff';
+        ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
         ctx.drawImage(sourceCanvas, 0, 0);
 
@@ -113,10 +107,10 @@ export function VisualizationPane() {
     };
 
     return (
-        <div className="relative flex h-full flex-1 flex-col bg-background">
+        <div className="relative flex h-full flex-1 flex-col bg-white">
             {/* Top Bar (shown in normal mode; in fullscreen, floating controls appear inside the canvas) */}
             {!isFullscreen && (
-                <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--hairline)] px-5 gap-3">
+                <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#e5e8ef] bg-white px-5">
                     {/* Viewport Presets & Live Bounds */}
                     <div className="hidden items-center gap-1.5 lg:flex">
                         {VIEWPORT_PRESETS.map((preset) => (
@@ -124,12 +118,12 @@ export function VisualizationPane() {
                                 key={preset.label}
                                 type="button"
                                 onClick={() => setViewport(preset.vp)}
-                                className="cursor-pointer rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                className="cursor-pointer rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-3 py-1 text-xs font-medium text-[#4b5563] transition-colors hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a]"
                             >
                                 {preset.label}
                             </button>
                         ))}
-                        <span className="ml-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <span className="ml-2 font-mono text-[11px] tabular-nums text-[#8a94a6]">
                             [{viewport.xMin.toFixed(1)}, {viewport.xMax.toFixed(1)}] × [
                             {viewport.yMin.toFixed(1)}, {viewport.yMax.toFixed(1)}]
                         </span>
@@ -141,81 +135,67 @@ export function VisualizationPane() {
                             variant="outline"
                             size="sm"
                             onClick={() => void handleShare()}
-                            className="h-9 cursor-pointer gap-2"
+                            className="h-8 cursor-pointer gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc]"
                         >
                             {copied ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                                <Check className="h-3.5 w-3.5 text-[#3b588c]" aria-hidden="true" />
                             ) : (
                                 <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
                             )}
-                            <span className="text-xs font-medium">
-                                {copied ? 'Copied!' : 'Share'}
-                            </span>
+                            <span>{copied ? 'Copied!' : 'Share'}</span>
                         </Button>
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
                             onClick={handleExportPng}
-                            className="h-9 cursor-pointer gap-2"
+                            className="h-8 cursor-pointer gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc]"
                         >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span className="text-xs font-medium">Export</span>
+                            <span>Export</span>
                         </Button>
                         <Button
                             type="button"
-                            variant="outline"
                             size="sm"
                             onClick={toggleFullscreen}
                             aria-label="Enter fullscreen graph"
                             title="Fullscreen graph (F)"
-                            className="h-9 cursor-pointer gap-1.5"
+                            className="h-8 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-3.5 text-xs font-medium text-white hover:bg-[#3b588c]"
                         >
                             <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span className="hidden text-xs font-medium sm:inline">Fullscreen</span>
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="h-9 w-9 cursor-pointer"
-                            onClick={() => setTheme(activeTheme === 'dark' ? 'light' : 'dark')}
-                        >
-                            <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-                            <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-                            <span className="sr-only">Toggle theme</span>
+                            <span className="hidden sm:inline">Fullscreen</span>
                         </Button>
                     </div>
                 </div>
             )}
 
             {/* Main Graph Area */}
-            <div className={cn('flex-1 overflow-hidden', isFullscreen ? 'p-0' : 'p-4 sm:p-5')}>
+            <div className={cn('flex-1 overflow-hidden bg-[#fafbfd]', isFullscreen ? 'p-0' : 'p-4 sm:p-5')}>
                 <div
                     className={cn(
-                        'relative flex h-full w-full flex-col overflow-hidden bg-white dark:bg-card/20',
+                        'relative flex h-full w-full flex-col overflow-hidden bg-white',
                         isFullscreen
                             ? 'rounded-none border-0'
-                            : 'rounded-2xl border border-border/80 shadow-xs'
+                            : 'rounded-lg border border-[#e5e8ef]'
                     )}
                 >
                     {/* Top Left Overlay Badge */}
                     <div className="pointer-events-none absolute top-4 left-4 right-4 z-10 flex items-center justify-between">
-                        <span className="rounded-full border border-border/70 bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur-md">
+                        <span className="rounded-full border border-[#e5e8ef] bg-white/90 px-3 py-1 font-mono text-[11px] font-medium text-[#4b5563] backdrop-blur-md">
                             Graph View {isFullscreen ? '· Fullscreen (Esc to exit)' : ''}
                         </span>
 
                         {isFullscreen && (
-                            <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-border/80 bg-background/90 p-1.5 shadow-md backdrop-blur-md">
+                            <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#e5e8ef] bg-white/95 p-1 shadow-sm backdrop-blur-md">
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => void handleShare()}
-                                    className="h-8 cursor-pointer gap-1.5 text-xs"
+                                    className="h-7 cursor-pointer gap-1.5 rounded-full px-3 text-xs text-[#0a0a0a] hover:bg-[#f7f9fc]"
                                 >
                                     {copied ? (
-                                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                        <Check className="h-3.5 w-3.5 text-[#3b588c]" />
                                     ) : (
                                         <Share2 className="h-3.5 w-3.5" />
                                     )}
@@ -226,17 +206,16 @@ export function VisualizationPane() {
                                     variant="ghost"
                                     size="sm"
                                     onClick={handleExportPng}
-                                    className="h-8 cursor-pointer gap-1.5 text-xs"
+                                    className="h-7 cursor-pointer gap-1.5 rounded-full px-3 text-xs text-[#0a0a0a] hover:bg-[#f7f9fc]"
                                 >
                                     <Download className="h-3.5 w-3.5" />
                                     <span>Export</span>
                                 </Button>
                                 <Button
                                     type="button"
-                                    variant="default"
                                     size="sm"
                                     onClick={() => setIsFullscreen(false)}
-                                    className="h-8 cursor-pointer gap-1.5 text-xs"
+                                    className="h-7 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-3 text-xs text-white hover:bg-[#3b588c]"
                                 >
                                     <Minimize2 className="h-3.5 w-3.5" />
                                     <span>Exit Fullscreen</span>
@@ -247,17 +226,17 @@ export function VisualizationPane() {
 
                     {/* Canvas Container */}
                     <div ref={canvasWrapperRef} className="relative flex-1">
-                        <GraphCanvas theme={activeTheme} />
+                        <GraphCanvas theme="light" />
 
                         {/* Right Side Zoom Controls */}
                         <div className="absolute right-5 top-1/2 -translate-y-1/2 flex flex-col gap-2">
-                            <div className="flex flex-col gap-1 rounded-xl border border-border/80 bg-background/90 p-1 shadow-md backdrop-blur-md">
+                            <div className="flex flex-col gap-1 rounded-lg border border-[#e5e8ef] bg-white/95 p-1 shadow-xs backdrop-blur-md">
                                 <Button
                                     type="button"
                                     size="icon"
                                     variant="ghost"
                                     aria-label="Zoom in"
-                                    className="h-8 w-8 cursor-pointer rounded-lg text-muted-foreground hover:text-foreground"
+                                    className="h-8 w-8 cursor-pointer rounded-md text-[#4b5563] hover:bg-[#eef4fc] hover:text-[#3b588c]"
                                     onClick={handleZoomIn}
                                 >
                                     <Plus className="h-4 w-4" />
@@ -267,18 +246,18 @@ export function VisualizationPane() {
                                     size="icon"
                                     variant="ghost"
                                     aria-label="Zoom out"
-                                    className="h-8 w-8 cursor-pointer rounded-lg text-muted-foreground hover:text-foreground"
+                                    className="h-8 w-8 cursor-pointer rounded-md text-[#4b5563] hover:bg-[#eef4fc] hover:text-[#3b588c]"
                                     onClick={handleZoomOut}
                                 >
                                     <Minus className="h-4 w-4" />
                                 </Button>
-                                <div className="my-0.5 h-px w-full bg-border/70" />
+                                <div className="my-0.5 h-px w-full bg-[#e5e8ef]" />
                                 <Button
                                     type="button"
                                     size="icon"
                                     variant="ghost"
                                     aria-label="Reset viewport"
-                                    className="h-8 w-8 cursor-pointer rounded-lg text-muted-foreground hover:text-foreground"
+                                    className="h-8 w-8 cursor-pointer rounded-md text-[#4b5563] hover:bg-[#eef4fc] hover:text-[#3b588c]"
                                     onClick={handleReset}
                                 >
                                     <Home className="h-4 w-4" />
@@ -288,8 +267,8 @@ export function VisualizationPane() {
                     </div>
 
                     {/* Bottom Hint */}
-                    <div className="pointer-events-none absolute bottom-3 left-0 right-0 text-center opacity-55">
-                        <span className="text-[10px] text-muted-foreground">
+                    <div className="pointer-events-none absolute bottom-3 left-0 right-0 text-center">
+                        <span className="font-mono text-[10px] text-[#8a94a6]">
                             Drag to pan · Scroll to zoom · Click dots to pin coordinates
                         </span>
                     </div>

@@ -1,6 +1,30 @@
-import Image from 'next/image'
+import React from 'react'
 import { cn } from '@/lib/utils'
 import { FlipText } from '@/components/block/flip-text'
+
+export const EIGEN_MARK_PATHS = {
+  bars: 'M4 8 H9 V56 H4 Z M13 8 H20 V56 H13 Z',
+  letter:
+    'M24 8 H60 L53 19 H35 V26.5 H52 L47 37.5 H35 V45 H53 L60 56 H24 Z',
+} as const
+
+export const EigenMark = React.forwardRef<
+  SVGSVGElement,
+  React.SVGProps<SVGSVGElement>
+>(({ className, ...props }, ref) => (
+  <svg
+    ref={ref}
+    viewBox="0 0 64 64"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    className={cn('shrink-0', className)}
+    {...props}
+  >
+    <path d={EIGEN_MARK_PATHS.bars} />
+    <path d={EIGEN_MARK_PATHS.letter} />
+  </svg>
+))
+EigenMark.displayName = 'EigenMark'
 
 export const Logo = ({
   className,
@@ -9,16 +33,14 @@ export const Logo = ({
   uniColor?: boolean
 }) => {
   return (
-    <span className={cn('inline-flex items-center gap-2.5 select-none', className)}>
-      <Image
-        src="/logo.png"
-        alt="EigenPlot logo"
-        width={32}
-        height={32}
-        className="size-8 shrink-0 rounded-lg object-contain"
-        priority
-      />
-      <FlipText className="text-base font-bold tracking-wider text-foreground">
+    <span
+      className={cn(
+        'inline-flex items-center gap-2.5 select-none text-black dark:text-white',
+        className
+      )}
+    >
+      <EigenMark className="size-7" aria-hidden="true" />
+      <FlipText className="text-base font-bold tracking-[0.12em] text-current">
         EIGENPLOT
       </FlipText>
     </span>
@@ -32,32 +54,18 @@ export const LogoIcon = ({
   uniColor?: boolean
 }) => {
   return (
-    <Image
-      src="/logo.png"
-      alt="EigenPlot"
-      width={32}
-      height={32}
-      className={cn('size-8 shrink-0 rounded-lg object-contain', className)}
-      priority
+    <EigenMark
+      aria-label="EigenPlot"
+      className={cn('size-7 text-black dark:text-white', className)}
     />
   )
 }
 
 export const LogoStroke = ({ className }: { className?: string }) => {
   return (
-    <svg
-      className={cn('size-7 w-auto', className)}
-      viewBox="0 0 100 40"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M0 20C10 5 15 5 25 20C35 35 40 35 50 20C60 5 65 5 75 20C85 35 90 35 100 20"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeOpacity="0.3"
-        fill="none"
-      />
-    </svg>
+    <EigenMark
+      aria-hidden="true"
+      className={cn('size-7 text-black/40 dark:text-white/40', className)}
+    />
   )
 }
