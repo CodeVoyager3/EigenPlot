@@ -1,0 +1,47 @@
+name: engine
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (ASan + UBSan)
+        run: ./engine/test.sh
+      - name: Fuzz for 60 seconds
+        run: ./engine/test.sh fuzz 60
+      - name: Keep the crashing input
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash
+          path: engine/tests/crash-*
+          if-no-files-found: ignore
+
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./engine/build-wasm.sh
+      - run: node engine/tests/wasm_smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eigenplot-wasm
+          path: |
+            lib/wasm/eigenplot_engine.mjs
+            public/wasm/eigenplot_engine.wasm

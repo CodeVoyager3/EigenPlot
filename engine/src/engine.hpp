@@ -6,6 +6,9 @@
 
 namespace eigenplot {
 
+// Size of every evaluator's value stack. The compiler rejects deeper expressions.
+inline constexpr int kMaxStackDepth = 64;
+
 enum class OpCode : uint8_t {
     OP_PUSH_CONST = 0,
     OP_PUSH_X,
