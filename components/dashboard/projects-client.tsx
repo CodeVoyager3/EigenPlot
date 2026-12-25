@@ -1,36 +1,37 @@
 'use client'
 
-import React, { useMemo, useState, useTransition } from 'react'
+import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useTheme } from 'next-themes'
-import { motion, useReducedMotion } from 'motion/react'
 import {
-  ArrowUpRight,
-  Calculator,
-  Clock,
+  ArrowUpDown,
+  ChevronRight,
+  CircleCheck,
+  CirclePlus,
   Folder,
-  LayoutGrid,
+  Grid2x2,
   List,
-  Pencil,
-  Plus,
+  MoreHorizontal,
+  PanelsTopLeft,
   Search,
-  Sparkles,
-  Trash2,
+  SlidersHorizontal,
+  Sparkle,
+  Table as TableIcon,
   X,
-} from 'lucide-react'
+} from '@keyline-icons/react'
+import { Pencil, Trash2, ArrowUpRight, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import { TextureButton } from '@/components/ui/texture-button'
-import { NeumorphEyebrow } from '@/components/ui/neumorph-eyebrow'
+import { Input as PaneloInput } from '@/components/panelo-ui/ui/input'
 import {
-  TextureCardStyled,
-  TextureCardContent,
-} from '@/components/ui/texture-card'
-import SpotlightCard from '@/components/SpotlightCard'
-import CountUp from '@/components/CountUp'
-import FadeContent from '@/components/FadeContent'
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/panelo-ui/ui/dropdown-menu'
 import {
   Dialog,
   DialogContent,
@@ -42,7 +43,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { createProject, deleteProject, renameProject } from '@/app/dashboard/actions'
-import { cn } from '@/lib/utils'
+import { cn } from '@/components/panelo-ui/lib/utils'
 
 export interface DashboardProjectItem {
   id: string
@@ -60,18 +61,32 @@ interface ProjectsClientProps {
   projects: DashboardProjectItem[]
 }
 
+type ViewMode = 'overview' | 'list' | 'table'
 type FilterTab = 'all' | 'active' | 'empty'
-type SortOption = 'updated' | 'name' | 'equations'
+type SortKey = 'updated' | 'name' | 'equations'
+
+function formatRelativeDate(iso: string): string {
+  const date = new Date(iso)
+  const diffMs = Date.now() - date.getTime()
+  const diffMins = Math.floor(diffMs / 60000)
+  if (diffMins < 1) return 'Just now'
+  if (diffMins < 60) return `${diffMins}m ago`
+  const diffHours = Math.floor(diffMins / 60)
+  if (diffHours < 24) return `${diffHours}h ago`
+  const diffDays = Math.floor(diffHours / 24)
+  if (diffDays < 7) return `${diffDays}d ago`
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
 
 export function ProjectsClient({ projects }: ProjectsClientProps) {
   const router = useRouter()
-  const { resolvedTheme } = useTheme()
-  const reduceMotion = useReducedMotion() ?? false
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [viewMode, setViewMode] = useState<ViewMode>('overview')
   const [filterTab, setFilterTab] = useState<FilterTab>('all')
-  const [sortBy, setSortBy] = useState<SortOption>('updated')
+  const [sortBy, setSortBy] = useState<SortKey>('updated')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
 
   // Create dialog state
   const [createOpen, setCreateOpen] = useState(false)
@@ -87,7 +102,36 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
   const [deleteTarget, setDeleteTarget] = useState<DashboardProjectItem | null>(null)
   const [isDeleting, startDeleting] = useTransition()
 
-  const cardTheme = resolvedTheme === 'light' ? 'light' : 'dark'
+  // Panelo keyboard shortcut: Cmd/Ctrl+K or '/' focuses search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const isTyping =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+      } else if (!isTyping && e.key === '/') {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const totalEquations = useMemo(
+    () => projects.reduce((sum, p) => sum + p.equationCount, 0),
+    [projects]
+  )
+
+  const activeProjectsCount = useMemo(
+    () => projects.filter((p) => p.equationCount > 0).length,
+    [projects]
+  )
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -101,22 +145,22 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
       )
     })
 
+    const dir = sortDir === 'asc' ? 1 : -1
     return [...list].sort((a, b) => {
-      if (sortBy === 'name') return a.name.localeCompare(b.name)
-      if (sortBy === 'equations') return b.equationCount - a.equationCount
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      if (sortBy === 'name') return a.name.localeCompare(b.name) * dir
+      if (sortBy === 'equations') return (a.equationCount - b.equationCount) * dir
+      return (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime()) * dir
     })
-  }, [projects, searchQuery, filterTab, sortBy])
+  }, [projects, searchQuery, filterTab, sortBy, sortDir])
 
-  const totalEquations = useMemo(
-    () => projects.reduce((sum, p) => sum + p.equationCount, 0),
-    [projects]
-  )
-
-  const activeProjectsCount = useMemo(
-    () => projects.filter((p) => p.equationCount > 0).length,
-    [projects]
-  )
+  const toggleTableSort = (key: SortKey) => {
+    if (sortBy === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortBy(key)
+      setSortDir(key === 'name' ? 'asc' : 'desc')
+    }
+  }
 
   const handleCreateSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -150,57 +194,85 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
     })
   }
 
+  const renderActionsMenu = (project: DashboardProjectItem) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Actions for ${project.name}`}
+          className="grid size-7 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <MoreHorizontal className="size-4" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem asChild>
+          <Link href={`/dashboard/${project.id}`} className="flex items-center gap-2">
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            <span>Open Studio</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => {
+            setRenameTarget(project)
+            setRenameValue(project.name)
+          }}
+          className="flex items-center gap-2"
+        >
+          <Pencil className="size-3.5" aria-hidden="true" />
+          <span>Rename</span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => setDeleteTarget(project)}
+          className="flex items-center gap-2 text-destructive focus:text-destructive"
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" />
+          <span>Delete</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      {/* Header */}
-      <header className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              Projects
-            </h1>
-            <Badge variant="secondary" className="rounded-full px-3 py-1 text-xs font-medium tabular-nums">
-              <CountUp to={projects.length} duration={0.6} trigger="load" />
-              <span className="ml-1">{projects.length === 1 ? 'project' : 'projects'}</span>
-            </Badge>
-            <Badge variant="outline" className="rounded-full px-3 py-1 text-xs font-medium tabular-nums">
-              <CountUp to={totalEquations} duration={0.6} trigger="load" />
-              <span className="ml-1">{totalEquations === 1 ? 'equation' : 'equations'}</span>
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground sm:text-base">
-            Manage your mathematical simulations, equations, and interactive datasets.
-          </p>
+    <div className="flex h-full flex-col">
+      {/* Panelo Top Breadcrumb Header */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--hairline)] bg-background/80 px-6 backdrop-blur-md">
+        <div className="flex items-center gap-2 text-[13.5px]">
+          <span className="text-muted-foreground">Workspace</span>
+          <ChevronRight className="size-3.5 text-muted-foreground/60" aria-hidden="true" />
+          <span className="font-semibold text-foreground">Projects</span>
+          <span className="ml-1 rounded-md border border-[var(--hairline)] bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+            {projects.length}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button asChild variant="outline" className="h-10 rounded-xl gap-2">
+        <div className="flex items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg text-xs">
             <Link href="/calculator">
-              <Calculator className="size-4" aria-hidden="true" />
-              <span>Quick Calculator</span>
+              <Grid2x2 className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Open Studio</span>
             </Link>
           </Button>
 
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
-              <div className="w-fit">
-                <TextureButton type="button" variant="primary">
-                  <Plus className="size-4" aria-hidden="true" />
-                  <span>New Project</span>
-                </TextureButton>
-              </div>
+              <Button type="button" size="sm" className="h-8 cursor-pointer gap-1.5 rounded-lg text-xs">
+                <CirclePlus className="size-3.5" aria-hidden="true" />
+                <span>New Project</span>
+              </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
               <form onSubmit={handleCreateSubmit}>
                 <DialogHeader>
                   <DialogTitle>Create New Project</DialogTitle>
                   <DialogDescription>
-                    Give your simulation project a descriptive name to get started.
+                    Give your mathematical simulation workspace a name.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-2 py-5">
                   <Label htmlFor="project-name-input">Project name</Label>
-                  <Input
+                  <PaneloInput
                     id="project-name-input"
                     name="name"
                     value={newProjectName}
@@ -218,15 +290,12 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
                   >
                     Cancel
                   </Button>
-                  <div className="w-fit">
-                    <TextureButton
-                      type="submit"
-                      variant="primary"
-                      disabled={isCreating || !newProjectName.trim()}
-                    >
-                      {isCreating ? 'Creating...' : 'Create Project'}
-                    </TextureButton>
-                  </div>
+                  <Button
+                    type="submit"
+                    disabled={isCreating || !newProjectName.trim()}
+                  >
+                    {isCreating ? 'Creating...' : 'Create Project'}
+                  </Button>
                 </DialogFooter>
               </form>
             </DialogContent>
@@ -234,354 +303,456 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
         </div>
       </header>
 
-      {/* Search, Filter, Sort & View Toolbar */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              aria-label="Search projects or equations"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search projects or equations..."
-              className="h-10 rounded-xl bg-card pl-9 pr-9"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          {/* Filter Pills */}
-          <div
-            role="group"
-            aria-label="Filter projects"
-            className="inline-flex w-fit items-center rounded-xl border border-border bg-muted/60 p-1"
-          >
-            {(
-              [
-                { id: 'all', label: `All (${projects.length})` },
-                { id: 'active', label: `Active (${activeProjectsCount})` },
-                { id: 'empty', label: `Empty (${projects.length - activeProjectsCount})` },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={filterTab === tab.id}
-                onClick={() => setFilterTab(tab.id)}
-                className={cn(
-                  'cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
-                  filterTab === tab.id
-                    ? 'bg-background text-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {/* Sort Selector */}
-          <select
-            aria-label="Sort projects"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="h-9 cursor-pointer rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="updated">Sort: Last Edited</option>
-            <option value="name">Sort: Name (A–Z)</option>
-            <option value="equations">Sort: Most Equations</option>
-          </select>
-
-          {/* Grid / List Toggle */}
-          <div
-            role="group"
-            aria-label="Project layout view"
-            className="inline-flex w-fit items-center rounded-xl border border-border bg-muted/70 p-1"
-          >
-            {(
-              [
-                { value: 'grid', label: 'Grid', icon: LayoutGrid },
-                { value: 'list', label: 'List', icon: List },
-              ] as const
-            ).map((option) => {
-              const Icon = option.icon
-              const active = viewMode === option.value
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setViewMode(option.value)}
-                  className={cn(
-                    'relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    active
-                      ? 'text-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="dashboard-view-pill"
-                      className="absolute inset-0 rounded-lg border border-border/70 bg-background shadow-xs"
-                      transition={
-                        reduceMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', bounce: 0.15, duration: 0.3 }
-                      }
-                    />
-                  )}
-                  <Icon className="relative z-10 size-3.5" aria-hidden="true" />
-                  <span className="relative z-10">{option.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Empty State */}
-      {filteredProjects.length === 0 ? (
-        <TextureCardStyled className="py-14 text-center">
-          <TextureCardContent className="flex flex-col items-center justify-center space-y-4">
-            <div className="flex size-12 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground">
-              <Folder className="size-6" aria-hidden="true" />
+      {/* Scrollable Workspace Content */}
+      <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto max-w-6xl space-y-6">
+          {/* Panelo KPI Stat Cards */}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <span>Total Projects</span>
+                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-blue-border)] bg-[var(--tone-blue-bg)] text-[var(--tone-blue-fg)]">
+                  <Folder className="size-3.5" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {projects.length}
+                </span>
+                <span className="text-xs text-muted-foreground">workspaces</span>
+              </div>
             </div>
-            <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-foreground">
+
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <span>Plotted Equations</span>
+                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-violet-border)] bg-[var(--tone-violet-bg)] text-[var(--tone-violet-fg)]">
+                  <Sparkle className="size-3.5" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {totalEquations}
+                </span>
+                <span className="text-xs text-muted-foreground">expressions saved</span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <span>Active Graphs</span>
+                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-green-border)] bg-[var(--tone-green-bg)] text-[var(--tone-green-fg)]">
+                  <CircleCheck className="size-3.5" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {activeProjectsCount}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  of {projects.length || 0} populated
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <span>Rendering Engine</span>
+                <span className="grid size-6 place-items-center rounded-md border border-[var(--tone-cyan-border)] bg-[var(--tone-cyan-bg)] text-[var(--tone-cyan-fg)]">
+                  <Grid2x2 className="size-3.5" aria-hidden="true" />
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <span className="text-2xl font-semibold tracking-tight text-foreground">
+                  60 FPS
+                </span>
+                <span className="text-xs text-muted-foreground">WASM / Canvas</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Panelo View Tabs & Toolbar */}
+          <div className="flex flex-col gap-3 border-b border-[var(--hairline)] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+            {/* View Switcher (Overview | List | Table) */}
+            <div
+              role="tablist"
+              aria-label="Project views"
+              className="inline-flex w-fit items-center gap-1 rounded-lg border border-border/70 bg-muted/40 p-1"
+            >
+              {(
+                [
+                  { id: 'overview', label: 'Overview', icon: PanelsTopLeft },
+                  { id: 'list', label: 'List', icon: List },
+                  { id: 'table', label: 'Table', icon: TableIcon },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon
+                const active = viewMode === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setViewMode(tab.id)}
+                    className={cn(
+                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-background text-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    <Icon className="size-3.5" aria-hidden="true" />
+                    <span>{tab.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Search + Filter + Sort Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <PaneloInput
+                  ref={searchInputRef}
+                  type="search"
+                  aria-label="Search projects or equations"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search projects... (⌘K)"
+                  className="h-8 rounded-lg pr-8 pl-8 text-xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {/* Filter Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 cursor-pointer gap-1.5 rounded-lg text-xs"
+                  >
+                    <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                    <span>
+                      {filterTab === 'all'
+                        ? 'Filter'
+                        : filterTab === 'active'
+                          ? 'Active'
+                          : 'Empty'}
+                    </span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuLabel className="text-xs">Status</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuRadioGroup
+                    value={filterTab}
+                    onValueChange={(v) => setFilterTab(v as FilterTab)}
+                  >
+                    <DropdownMenuRadioItem value="all">
+                      All ({projects.length})
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="active">
+                      With equations ({activeProjectsCount})
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="empty">
+                      Empty ({projects.length - activeProjectsCount})
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {/* Sort Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 cursor-pointer gap-1.5 rounded-lg text-xs"
+                  >
+                    <ArrowUpDown className="size-3.5" aria-hidden="true" />
+                    <span>
+                      {sortBy === 'updated'
+                        ? 'Last edited'
+                        : sortBy === 'name'
+                          ? 'Name'
+                          : 'Equations'}
+                    </span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuLabel className="text-xs">Sort by</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuRadioGroup
+                    value={sortBy}
+                    onValueChange={(v) => {
+                      const nextKey = v as SortKey
+                      setSortBy(nextKey)
+                      setSortDir(nextKey === 'name' ? 'asc' : 'desc')
+                    }}
+                  >
+                    <DropdownMenuRadioItem value="updated">Last edited</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="name">Name (A–Z)</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="equations">Most equations</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+
+          {/* Empty State */}
+          {filteredProjects.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/40 px-6 py-16 text-center">
+              <div className="grid size-11 place-items-center rounded-xl border border-border bg-muted/60 text-muted-foreground">
+                <Folder className="size-5" aria-hidden="true" />
+              </div>
+              <h2 className="mt-4 text-base font-semibold text-foreground">
                 {searchQuery || filterTab !== 'all' ? 'No matching projects' : 'No projects yet'}
               </h2>
-              <p className="max-w-sm text-sm text-muted-foreground">
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                 {searchQuery || filterTab !== 'all'
-                  ? 'Try adjusting your search or filter criteria.'
-                  : 'Create your first simulation project to plot equations, analyze roots, and save your workspace.'}
+                  ? 'Try clearing your search query or switching the status filter.'
+                  : 'Create a project to plot functions, inspect intersections, and persist your equations.'}
               </p>
-            </div>
-            {searchQuery || filterTab !== 'all' ? (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setSearchQuery('')
-                  setFilterTab('all')
-                }}
-              >
-                Reset filters
-              </Button>
-            ) : (
-              <div className="w-fit">
-                <TextureButton
-                  type="button"
-                  variant="primary"
-                  onClick={() => setCreateOpen(true)}
-                >
-                  <Plus className="size-4" aria-hidden="true" />
-                  <span>Create First Project</span>
-                </TextureButton>
+              <div className="mt-5">
+                {searchQuery || filterTab !== 'all' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setFilterTab('all')
+                    }}
+                  >
+                    Reset filters
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-1.5">
+                    <CirclePlus className="size-4" aria-hidden="true" />
+                    <span>Create First Project</span>
+                  </Button>
+                )}
               </div>
-            )}
-          </TextureCardContent>
-        </TextureCardStyled>
-      ) : viewMode === 'grid' ? (
-        /* Grid View with React Bits SpotlightCard & FadeContent */
-        <FadeContent trigger="mount" duration={0.4}>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {filteredProjects.map((project, index) => {
-              const isRecent = index === 0 && !searchQuery && filterTab === 'all' && sortBy === 'updated'
-              return (
-                <SpotlightCard
+            </div>
+          ) : viewMode === 'overview' ? (
+            /* Panelo Overview Cards */
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filteredProjects.map((project) => (
+                <div
                   key={project.id}
-                  theme={cardTheme}
-                  spotlightColor={cardTheme === 'dark' ? '#3b82f6' : '#2563eb'}
-                  intensity={0.14}
-                  borderGlow={0.5}
-                  className="group flex h-full flex-col justify-between rounded-2xl p-6 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:hover:translate-y-0"
+                  className="group flex flex-col justify-between rounded-xl border border-border/80 bg-card p-4 shadow-2xs transition-[border-color,box-shadow] duration-150 hover:border-foreground/20 hover:shadow-sm"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <Link
                         href={`/dashboard/${project.id}`}
-                        className="inline-flex size-10 items-center justify-center rounded-xl border border-border/80 bg-muted/70 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        aria-label={`Open ${project.name}`}
+                        className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <Folder className="size-5" aria-hidden="true" />
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--tone-blue-border)] bg-[var(--tone-blue-bg)] text-[var(--tone-blue-fg)]">
+                          <Folder className="size-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <h2 className="truncate text-[14.5px] font-semibold text-foreground group-hover:text-primary">
+                            {project.name}
+                          </h2>
+                          <p className="text-[11.5px] text-muted-foreground">
+                            {formatRelativeDate(project.updatedAt)}
+                          </p>
+                        </div>
                       </Link>
 
-                      <div className="flex items-center gap-1">
-                        {isRecent && (
-                          <NeumorphEyebrow
-                            intent="primary"
-                            className="mr-1 mb-0 gap-1 dark:border-primary/40 dark:bg-primary/15 dark:text-primary dark:shadow-none"
-                          >
-                            <Sparkles className="size-2.5" aria-hidden="true" />
-                            <span>Recent</span>
-                          </NeumorphEyebrow>
-                        )}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-muted-foreground hover:text-foreground"
-                          aria-label={`Rename ${project.name}`}
-                          onClick={() => {
-                            setRenameTarget(project)
-                            setRenameValue(project.name)
-                          }}
-                        >
-                          <Pencil className="size-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-muted-foreground hover:text-destructive"
-                          aria-label={`Delete ${project.name}`}
-                          onClick={() => setDeleteTarget(project)}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
+                      {renderActionsMenu(project)}
                     </div>
 
                     <Link
                       href={`/dashboard/${project.id}`}
-                      className="mt-4 block space-y-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="mt-4 block space-y-1.5 rounded-lg"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="truncate text-lg font-semibold text-foreground transition-colors group-hover:text-primary">
-                          {project.name}
-                        </h2>
-                        <ArrowUpRight
-                          className="size-4 shrink-0 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
-                          aria-hidden="true"
-                        />
-                      </div>
+                      {project.equations.length > 0 ? (
+                        project.equations.map((eq) => (
+                          <div
+                            key={eq.id}
+                            className="flex items-center gap-2 rounded-md border border-[var(--hairline)] bg-muted/35 px-2.5 py-1.5 font-mono text-xs text-foreground/80"
+                          >
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: eq.color }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{eq.expression}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="rounded-md border border-dashed border-[var(--hairline)] px-2.5 py-3 text-center text-xs text-muted-foreground">
+                          Empty canvas — click to plot
+                        </div>
+                      )}
+                    </Link>
+                  </div>
 
-                      <div className="min-h-14 space-y-1.5">
-                        {project.equations.length > 0 ? (
-                          project.equations.map((eq) => (
-                            <div
-                              key={eq.id}
-                              className="flex items-center gap-2 rounded-lg border border-border/50 bg-muted/50 px-2.5 py-1 font-mono text-xs text-muted-foreground"
-                            >
-                              <span
-                                className="size-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: eq.color }}
-                                aria-hidden="true"
-                              />
-                              <span className="truncate">{eq.expression}</span>
-                            </div>
-                          ))
-                        ) : (
-                          <p className="text-xs italic text-muted-foreground/80">
-                            No equations plotted yet
+                  <div className="mt-4 flex items-center justify-between border-t border-[var(--hairline)] pt-3 text-xs text-muted-foreground">
+                    <span className="tabular-nums">
+                      {project.equationCount}{' '}
+                      {project.equationCount === 1 ? 'equation' : 'equations'}
+                    </span>
+                    <Link
+                      href={`/dashboard/${project.id}`}
+                      className="inline-flex items-center gap-1 font-medium text-foreground/80 transition-colors hover:text-foreground"
+                    >
+                      <span>Open</span>
+                      <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : viewMode === 'list' ? (
+            /* Panelo List View */
+            <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
+              <ul className="divide-y divide-[var(--hairline)]" role="list">
+                {filteredProjects.map((project) => (
+                  <li
+                    key={project.id}
+                    className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-foreground/[0.025]"
+                  >
+                    <Link
+                      href={`/dashboard/${project.id}`}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--tone-blue-border)] bg-[var(--tone-blue-bg)] text-[var(--tone-blue-fg)]">
+                        <Folder className="size-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium text-foreground group-hover:text-primary">
+                            {project.name}
+                          </span>
+                          <span className="shrink-0 rounded-md border border-[var(--hairline)] bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                            {project.equationCount} eq
+                          </span>
+                        </div>
+                        {project.equations[0] && (
+                          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                            {project.equations[0].expression}
                           </p>
                         )}
                       </div>
                     </Link>
-                  </div>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-border/50 pt-3.5 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock className="size-3.5" aria-hidden="true" />
-                      <span>Edited {new Date(project.updatedAt).toLocaleDateString()}</span>
-                    </span>
-                    <span className="font-medium tabular-nums text-foreground/80">
-                      {project.equationCount} {project.equationCount === 1 ? 'eq' : 'eqs'}
-                    </span>
-                  </div>
-                </SpotlightCard>
-              )
-            })}
-          </div>
-        </FadeContent>
-      ) : (
-        /* List View */
-        <TextureCardStyled>
-          <ul className="divide-y divide-border/60" role="list">
-            {filteredProjects.map((project) => (
-              <li
-                key={project.id}
-                className="group flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <Link
-                  href={`/dashboard/${project.id}`}
-                  className="flex min-w-0 flex-1 items-center gap-4 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-muted/70 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                    <Folder className="size-5" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h2 className="truncate font-semibold text-foreground group-hover:text-primary">
-                        {project.name}
-                      </h2>
-                      <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-                        {project.equationCount} {project.equationCount === 1 ? 'eq' : 'eqs'}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
+                    <div className="flex items-center gap-3">
+                      <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex">
                         <Clock className="size-3" aria-hidden="true" />
-                        Edited {new Date(project.updatedAt).toLocaleDateString()}
+                        {formatRelativeDate(project.updatedAt)}
                       </span>
-                      {project.equations[0] && (
-                        <span className="hidden truncate font-mono sm:inline">
-                          • {project.equations[0].expression}
-                        </span>
-                      )}
+                      {renderActionsMenu(project)}
                     </div>
-                  </div>
-                </Link>
-
-                <div className="flex items-center justify-end gap-1">
-                  <Button asChild variant="ghost" size="sm" className="gap-1.5">
-                    <Link href={`/dashboard/${project.id}`}>
-                      <span>Open</span>
-                      <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 text-muted-foreground hover:text-foreground"
-                    aria-label={`Rename ${project.name}`}
-                    onClick={() => {
-                      setRenameTarget(project)
-                      setRenameValue(project.name)
-                    }}
-                  >
-                    <Pencil className="size-3.5" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 text-muted-foreground hover:text-destructive"
-                    aria-label={`Delete ${project.name}`}
-                    onClick={() => setDeleteTarget(project)}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </TextureCardStyled>
-      )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            /* Panelo Classic Table View with Sortable Columns */
+            <div className="overflow-x-auto rounded-xl border border-border/80 bg-card shadow-2xs">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--hairline)] bg-muted/30 text-xs font-medium text-muted-foreground">
+                    <th className="px-4 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleTableSort('name')}
+                        className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
+                      >
+                        <span>Project</span>
+                        <ArrowUpDown className="size-3" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th className="hidden px-4 py-2.5 md:table-cell">Primary Expression</th>
+                    <th className="px-4 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleTableSort('equations')}
+                        className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
+                      >
+                        <span>Equations</span>
+                        <ArrowUpDown className="size-3" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th className="px-4 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleTableSort('updated')}
+                        className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
+                      >
+                        <span>Last Edited</span>
+                        <ArrowUpDown className="size-3" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th className="w-12 px-4 py-2.5 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--hairline)]">
+                  {filteredProjects.map((project) => (
+                    <tr
+                      key={project.id}
+                      className="transition-colors hover:bg-foreground/[0.025]"
+                    >
+                      <td className="px-4 py-3 font-medium">
+                        <Link
+                          href={`/dashboard/${project.id}`}
+                          className="inline-flex items-center gap-2.5 text-foreground hover:text-primary"
+                        >
+                          <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span className="truncate">{project.name}</span>
+                        </Link>
+                      </td>
+                      <td className="hidden max-w-xs truncate px-4 py-3 font-mono text-xs text-muted-foreground md:table-cell">
+                        {project.equations[0] ? (
+                          <span className="inline-flex items-center gap-2">
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: project.equations[0].color }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{project.equations[0].expression}</span>
+                          </span>
+                        ) : (
+                          <span className="italic opacity-60">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-muted-foreground">
+                        {project.equationCount}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        {formatRelativeDate(project.updatedAt)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {renderActionsMenu(project)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Rename Project Dialog */}
       <Dialog
@@ -600,7 +771,7 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
             </DialogHeader>
             <div className="space-y-2 py-5">
               <Label htmlFor="rename-project-input">Project name</Label>
-              <Input
+              <PaneloInput
                 id="rename-project-input"
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
@@ -616,15 +787,12 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
               >
                 Cancel
               </Button>
-              <div className="w-fit">
-                <TextureButton
-                  type="submit"
-                  variant="primary"
-                  disabled={isRenaming || !renameValue.trim()}
-                >
-                  {isRenaming ? 'Saving...' : 'Save Name'}
-                </TextureButton>
-              </div>
+              <Button
+                type="submit"
+                disabled={isRenaming || !renameValue.trim()}
+              >
+                {isRenaming ? 'Saving...' : 'Save Name'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

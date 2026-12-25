@@ -116,7 +116,7 @@ export function VisualizationPane() {
         <div className="relative flex h-full flex-1 flex-col bg-background">
             {/* Top Bar (shown in normal mode; in fullscreen, floating controls appear inside the canvas) */}
             {!isFullscreen && (
-                <div className="flex h-16 shrink-0 items-center justify-between border-b border-border/60 px-6 gap-3">
+                <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--hairline)] px-5 gap-3">
                     {/* Viewport Presets & Live Bounds */}
                     <div className="hidden items-center gap-1.5 lg:flex">
                         {VIEWPORT_PRESETS.map((preset) => (

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: eigenplot-math-translator
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: MODEL_REPO
+        sync: false
+      - key: MODEL_API_KEY
+        generateValue: true

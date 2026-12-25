@@ -225,17 +225,25 @@ export function GraphProvider({
     const zoom = useCallback(
         (factor: number, centerX?: number, centerY?: number) => {
             const prev = viewportRef.current;
-            const MIN_ZOOM_RANGE = 1e-12;
-            const MAX_ZOOM_RANGE = 1e12;
+            const MIN_ZOOM_RANGE = 1e-9;
+            const MAX_ZOOM_RANGE = 1e9;
 
             const currentWidth = prev.xMax - prev.xMin;
+            const currentHeight = prev.yMax - prev.yMin;
             let effectiveFactor = factor;
             const projectedWidth = currentWidth * factor;
+            const projectedHeight = currentHeight * factor;
 
-            if (projectedWidth < MIN_ZOOM_RANGE) {
-                effectiveFactor = MIN_ZOOM_RANGE / currentWidth;
-            } else if (projectedWidth > MAX_ZOOM_RANGE) {
-                effectiveFactor = MAX_ZOOM_RANGE / currentWidth;
+            if (projectedWidth < MIN_ZOOM_RANGE || projectedHeight < MIN_ZOOM_RANGE) {
+                effectiveFactor = Math.max(
+                    MIN_ZOOM_RANGE / currentWidth,
+                    MIN_ZOOM_RANGE / currentHeight
+                );
+            } else if (projectedWidth > MAX_ZOOM_RANGE || projectedHeight > MAX_ZOOM_RANGE) {
+                effectiveFactor = Math.min(
+                    MAX_ZOOM_RANGE / currentWidth,
+                    MAX_ZOOM_RANGE / currentHeight
+                );
             }
 
             const cx = centerX ?? (prev.xMin + prev.xMax) / 2;

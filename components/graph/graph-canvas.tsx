@@ -1,14 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useCallback, useState } from 'react';
-import { useGraph, type Viewport } from '@/hooks/use-graph';
+import { useGraph, type Equation, type Viewport } from '@/hooks/use-graph';
 import {
     eigenPlotWasm,
     FeaturePointType,
     type GraphFeaturePoint,
 } from '@/lib/wasm-engine';
 import {
-    compileExplicitForFeatures,
     computeJsFeaturePoints,
     type CompiledExplicitFn,
 } from '@/lib/feature-points';
@@ -28,9 +27,85 @@ interface PinnedPoint {
     color: string;
 }
 
+interface CompiledJsEntry {
+    expression: string;
+    code: math.EvalFunction | null;
+    codeQ?: math.EvalFunction | null;
+    kind: 'explicit' | 'implicit' | 'polar' | 'vector_field' | 'slope_field' | 'invalid';
+    evalX: ((x: number) => number) | null;
+}
+
+function trySplitVectorFieldExpr(expr: string): [string, string] | null {
+    const trimmed = expr.trim();
+    let inner = '';
+    if (/^vec\s*\(/i.test(trimmed) && trimmed.endsWith(')')) {
+        inner = trimmed.slice(trimmed.indexOf('(') + 1, -1);
+    } else if (/^field\s*\(/i.test(trimmed) && trimmed.endsWith(')')) {
+        inner = trimmed.slice(trimmed.indexOf('(') + 1, -1);
+    } else if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+        inner = trimmed.slice(1, -1);
+    } else {
+        return null;
+    }
+
+    let depth = 0;
+    let commaIdx = -1;
+    for (let i = 0; i < inner.length; i++) {
+        const ch = inner[i];
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') depth--;
+        else if (ch === ',' && depth === 0) {
+            if (commaIdx !== -1) return null;
+            commaIdx = i;
+        }
+    }
+    if (commaIdx === -1) return null;
+    const p = inner.slice(0, commaIdx).trim();
+    const q = inner.slice(commaIdx + 1).trim();
+    return p && q ? [p, q] : null;
+}
+
 function formatCoord(n: number): string {
     if (Math.abs(n) < 1e-9) return '0';
     return Number(n.toFixed(4)).toString();
+}
+
+function formatAxisTick(n: number): string {
+    if (Math.abs(n) < 1e-12) return '0';
+    const abs = Math.abs(n);
+    if (abs >= 1e6 || abs < 1e-4) {
+        return n.toExponential(1);
+    }
+    return Number(n.toPrecision(6)).toString();
+}
+
+function isValidViewport(vp: Viewport): boolean {
+    return (
+        Number.isFinite(vp.xMin) &&
+        Number.isFinite(vp.xMax) &&
+        Number.isFinite(vp.yMin) &&
+        Number.isFinite(vp.yMax) &&
+        vp.xMax > vp.xMin &&
+        vp.yMax > vp.yMin
+    );
+}
+
+/**
+ * Enforces a 1:1 square aspect ratio (pxPerUnitX === pxPerUnitY) so circles,
+ * hearts, and y = x (45°) never stretch on widescreen or resized canvases.
+ */
+function matchCanvasAspect(vp: Viewport, width: number, height: number): Viewport {
+    if (width <= 0 || height <= 0 || !isValidViewport(vp)) return vp;
+    const aspect = width / height;
+    const ySpan = vp.yMax - vp.yMin;
+    const targetXSpan = ySpan * aspect;
+    const cx = 0.5 * (vp.xMin + vp.xMax);
+    return {
+        xMin: cx - 0.5 * targetXSpan,
+        xMax: cx + 0.5 * targetXSpan,
+        yMin: vp.yMin,
+        yMax: vp.yMax,
+    };
 }
 
 export function GraphCanvas({ theme }: { theme?: string }) {
@@ -38,12 +113,24 @@ export function GraphCanvas({ theme }: { theme?: string }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const { equations, viewport, setViewport } = useGraph();
 
-    // Mutable viewport ref prevents full React Context re-renders during 120fps mouse pan/wheel
+    // Mutable refs keep 60-120 FPS rendering completely off the React render path during pan/zoom
     const activeViewportRef = useRef<Viewport>(viewport);
+    const equationsRef = useRef<Equation[]>(equations);
+    const themeRef = useRef<string | undefined>(theme);
+    const jsCompileCacheRef = useRef<Map<string, CompiledJsEntry>>(new Map());
     const rafIdRef = useRef<number | null>(null);
     const featurePointsRef = useRef<GraphFeaturePoint[]>([]);
     const dprRef = useRef<number>(1);
+
+    // Track active gestures so we defer heavy feature/intersection solving & React commits until gesture settles
+    const isDraggingRef = useRef(false);
+    const didDragRef = useRef(false);
+    const isWheelZoomingRef = useRef(false);
+    const wheelSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastMousePosRef = useRef({ x: 0, y: 0 });
+
     const [wasmReady, setWasmReady] = useState(false);
+    const [renderedViewport, setRenderedViewport] = useState<Viewport>(viewport);
     const [hoveredFeature, setHoveredFeature] = useState<{
         point: GraphFeaturePoint;
         cssX: number;
@@ -62,12 +149,26 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         };
     }, []);
 
-    // Keep ref synchronized when external buttons (+, -, Home) update React state
+    // Keep refs synced with React state ONLY when not actively panning/zooming
     useEffect(() => {
-        activeViewportRef.current = viewport;
+        equationsRef.current = equations;
+    }, [equations]);
+
+    useEffect(() => {
+        themeRef.current = theme;
+    }, [theme]);
+
+    useEffect(() => {
+        if (!isDraggingRef.current && !isWheelZoomingRef.current && isValidViewport(viewport)) {
+            const canvas = canvasRef.current;
+            if (canvas && canvas.width > 0 && canvas.height > 0) {
+                activeViewportRef.current = matchCanvasAspect(viewport, canvas.width, canvas.height);
+            } else {
+                activeViewportRef.current = viewport;
+            }
+        }
     }, [viewport]);
 
-    // Clear pinned points if equations change significantly or user presses Escape
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
@@ -78,17 +179,113 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, []);
 
-    const toPx = (x: number, y: number, width: number, height: number, vp: Viewport) => {
-        const px = ((x - vp.xMin) / (vp.xMax - vp.xMin)) * width;
-        const py = height - ((y - vp.yMin) / (vp.yMax - vp.yMin)) * height;
-        return { px, py };
-    };
+    const getCompiledJs = useCallback((eq: Equation): CompiledJsEntry => {
+        const cached = jsCompileCacheRef.current.get(eq.id);
+        if (cached && cached.expression === eq.expression) {
+            return cached;
+        }
 
-    const toMath = (px: number, py: number, width: number, height: number, vp: Viewport) => {
-        const x = vp.xMin + (px / width) * (vp.xMax - vp.xMin);
-        const y = vp.yMin + ((height - py) / height) * (vp.yMax - vp.yMin);
-        return { x, y };
-    };
+        const trimmed = eq.expression.trim();
+        if (!trimmed) {
+            const empty: CompiledJsEntry = {
+                expression: eq.expression,
+                code: null,
+                kind: 'invalid',
+                evalX: null,
+            };
+            jsCompileCacheRef.current.set(eq.id, empty);
+            return empty;
+        }
+
+        const vecParts = trySplitVectorFieldExpr(trimmed);
+        if (vecParts) {
+            try {
+                const entry: CompiledJsEntry = {
+                    expression: eq.expression,
+                    code: math.compile(vecParts[0]),
+                    codeQ: math.compile(vecParts[1]),
+                    kind: 'vector_field',
+                    evalX: null,
+                };
+                jsCompileCacheRef.current.set(eq.id, entry);
+                return entry;
+            } catch {
+                const failed: CompiledJsEntry = {
+                    expression: eq.expression,
+                    code: null,
+                    kind: 'invalid',
+                    evalX: null,
+                };
+                jsCompileCacheRef.current.set(eq.id, failed);
+                return failed;
+            }
+        }
+
+        let rhsExpr = trimmed;
+        let kind: CompiledJsEntry['kind'] = 'explicit';
+
+        if (trimmed.includes('=')) {
+            const parts = trimmed.split('=');
+            if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) {
+                const invalid: CompiledJsEntry = {
+                    expression: eq.expression,
+                    code: null,
+                    kind: 'invalid',
+                    evalX: null,
+                };
+                jsCompileCacheRef.current.set(eq.id, invalid);
+                return invalid;
+            }
+            const lhs = parts[0].trim().toLowerCase();
+            if (lhs === 'dy/dx' || lhs === "y'" || lhs === 'dy/dt') {
+                kind = 'slope_field';
+                rhsExpr = parts[1].trim();
+            } else if (lhs === 'r' || lhs === 'r(theta)') {
+                kind = 'polar';
+                rhsExpr = parts[1].trim();
+            } else if (lhs === 'y' || lhs === 'f(x)' || lhs === 'g(x)' || lhs === 'h(x)') {
+                kind = 'explicit';
+                rhsExpr = parts[1].trim();
+            } else {
+                kind = 'implicit';
+                rhsExpr = `(${parts[0]}) - (${parts[1]})`;
+            }
+        }
+
+        try {
+            const code = math.compile(rhsExpr);
+            const scope = { x: 0, y: 0, theta: 0, t: 0, ln: Math.log, sgn: Math.sign };
+            const evalX =
+                kind === 'explicit'
+                    ? (x: number) => {
+                          scope.x = x;
+                          try {
+                              const res = code.evaluate(scope);
+                              return typeof res === 'number' && Number.isFinite(res) ? res : NaN;
+                          } catch {
+                              return NaN;
+                          }
+                      }
+                    : null;
+            const entry: CompiledJsEntry = {
+                expression: eq.expression,
+                code,
+                kind,
+                evalX,
+            };
+            jsCompileCacheRef.current.set(eq.id, entry);
+            return entry;
+        } catch {
+            const failed: CompiledJsEntry = {
+                expression: eq.expression,
+                code: null,
+                kind: 'invalid',
+                evalX: null,
+            };
+            jsCompileCacheRef.current.set(eq.id, failed);
+            return failed;
+        }
+    }, []);
 
     const drawGrid = useCallback(
         (
@@ -97,142 +294,396 @@ export function GraphCanvas({ theme }: { theme?: string }) {
             height: number,
             vp: Viewport
         ) => {
-            const dpr = window.devicePixelRatio || 1;
-            dprRef.current = dpr;
+            const dpr = dprRef.current;
+            const currentTheme = themeRef.current;
             ctx.clearRect(0, 0, width, height);
-            ctx.lineWidth = 1;
 
-            const zoomLevel = width / (vp.xMax - vp.xMin);
-            const stepTargetPixels = 100 * dpr;
-            const stepMath = stepTargetPixels / zoomLevel;
-
-            const magnitude = Math.pow(10, Math.floor(Math.log10(stepMath)));
-            let niceStep = magnitude;
-            if (stepMath / magnitude >= 2) niceStep = magnitude * 2;
-            if (stepMath / magnitude >= 5) niceStep = magnitude * 5;
-
-            ctx.font = `${10 * dpr}px monospace`;
-            ctx.fillStyle = '#9ca3af';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'top';
-
-            const startX = Math.floor(vp.xMin / niceStep) * niceStep;
-            for (let x = startX; x <= vp.xMax; x += niceStep) {
-                const { px } = toPx(x, 0, width, height, vp);
-                ctx.beginPath();
-                if (Math.abs(x) < 1e-10) {
-                    ctx.strokeStyle = theme === 'dark' ? '#e2e8f0' : '#374151';
-                    ctx.lineWidth = 1.5;
-                } else {
-                    ctx.strokeStyle = theme === 'dark' ? '#27272a' : '#E5E7EB';
-                    ctx.lineWidth = 1;
-                }
-                ctx.moveTo(px, 0);
-                ctx.lineTo(px, height);
-                ctx.stroke();
-
-                if (Math.abs(x) > 1e-10) {
-                    ctx.fillText(Number(x.toPrecision(6)).toString(), px, height - 20 * dpr);
-                }
-            }
-
-            const startY = Math.floor(vp.yMin / niceStep) * niceStep;
-            ctx.textAlign = 'right';
-            ctx.textBaseline = 'middle';
-
-            for (let y = startY; y <= vp.yMax; y += niceStep) {
-                const { py } = toPx(0, y, width, height, vp);
-                ctx.beginPath();
-                if (Math.abs(y) < 1e-10) {
-                    ctx.strokeStyle = theme === 'dark' ? '#e2e8f0' : '#374151';
-                    ctx.lineWidth = 1.5;
-                } else {
-                    ctx.strokeStyle = theme === 'dark' ? '#27272a' : '#E5E7EB';
-                    ctx.lineWidth = 1;
-                }
-                ctx.moveTo(0, py);
-                ctx.lineTo(width, py);
-                ctx.stroke();
-
-                if (Math.abs(y) > 1e-10) {
-                    ctx.fillText(Number(y.toPrecision(6)).toString(), width - 10 * dpr, py);
-                }
-            }
-        },
-        [theme]
-    );
-
-    // Fallback JS evaluator used when the WASM binary is not yet built
-    const evaluateFallbackMathJs = useCallback(
-        (
-            ctx: CanvasRenderingContext2D,
-            expr: string,
-            color: string,
-            width: number,
-            height: number,
-            vp: Viewport
-        ) => {
-            let code: math.EvalFunction;
-            let rhsExpr = expr.trim();
-            let isImplicit = false;
-
-            if (rhsExpr.includes('=')) {
-                const parts = rhsExpr.split('=');
-                if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) return;
-                const lhs = parts[0].trim().toLowerCase();
-                if (lhs === 'y' || lhs === 'f(x)' || lhs === 'g(x)' || lhs === 'h(x)') {
-                    rhsExpr = parts[1].trim();
-                } else {
-                    isImplicit = true;
-                    rhsExpr = `(${parts[0]}) - (${parts[1]})`;
-                }
-            }
-
-            try {
-                code = math.compile(rhsExpr);
-            } catch {
+            const xSpan = vp.xMax - vp.xMin;
+            const ySpan = vp.yMax - vp.yMin;
+            if (xSpan <= 0 || ySpan <= 0 || !Number.isFinite(xSpan) || !Number.isFinite(ySpan)) {
                 return;
             }
 
-            const dpr = window.devicePixelRatio || 1;
+            const computeNiceStep = (span: number, pixels: number) => {
+                const targetLines = Math.max(2, pixels / (100 * dpr));
+                const rawStep = span / targetLines;
+                if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
+                const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+                const norm = rawStep / mag;
+                if (norm >= 5) return mag * 5;
+                if (norm >= 2) return mag * 2;
+                return mag;
+            };
+
+            const step = computeNiceStep(ySpan, height);
+            const stepX = step;
+            const stepY = step;
+
+            const gridColor = currentTheme === 'dark' ? '#27272a' : '#E5E7EB';
+            const axisColor = currentTheme === 'dark' ? '#e2e8f0' : '#374151';
+
+            ctx.font = `${10 * dpr}px monospace`;
+            ctx.fillStyle = '#9ca3af';
+
+            // Vertical grid lines (integer-indexed to prevent floating-point drift on deep zoom)
+            const kStartX = Math.floor(vp.xMin / stepX);
+            const kEndX = Math.min(kStartX + 80, Math.ceil(vp.xMax / stepX));
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+
+            ctx.beginPath();
+            ctx.strokeStyle = gridColor;
+            ctx.lineWidth = 1;
+            let axisPxX: number | null = null;
+
+            for (let k = kStartX; k <= kEndX; k++) {
+                const x = k * stepX;
+                const px = ((x - vp.xMin) / xSpan) * width;
+                if (k === 0) {
+                    axisPxX = px;
+                } else {
+                    ctx.moveTo(px, 0);
+                    ctx.lineTo(px, height);
+                    ctx.fillText(formatAxisTick(x), px, height - 20 * dpr);
+                }
+            }
+            ctx.stroke();
+
+            // Horizontal grid lines
+            const kStartY = Math.floor(vp.yMin / stepY);
+            const kEndY = Math.min(kStartY + 80, Math.ceil(vp.yMax / stepY));
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+
+            ctx.beginPath();
+            ctx.strokeStyle = gridColor;
+            ctx.lineWidth = 1;
+            let axisPxY: number | null = null;
+
+            for (let k = kStartY; k <= kEndY; k++) {
+                const y = k * stepY;
+                const py = height - ((y - vp.yMin) / ySpan) * height;
+                if (k === 0) {
+                    axisPxY = py;
+                } else {
+                    ctx.moveTo(0, py);
+                    ctx.lineTo(width, py);
+                    ctx.fillText(formatAxisTick(y), width - 10 * dpr, py);
+                }
+            }
+            ctx.stroke();
+
+            // Draw X & Y Axes cleanly on top
+            if (axisPxX !== null || axisPxY !== null) {
+                ctx.beginPath();
+                ctx.strokeStyle = axisColor;
+                ctx.lineWidth = 1.5 * dpr;
+                if (axisPxX !== null) {
+                    ctx.moveTo(axisPxX, 0);
+                    ctx.lineTo(axisPxX, height);
+                }
+                if (axisPxY !== null) {
+                    ctx.moveTo(0, axisPxY);
+                    ctx.lineTo(width, axisPxY);
+                }
+                ctx.stroke();
+            }
+        },
+        []
+    );
+
+    // Fast cached JS fallback evaluator (0 AST recompilations per frame, clipped Y for safe deep zoom)
+    const evaluateFallbackMathJs = useCallback(
+        (
+            ctx: CanvasRenderingContext2D,
+            entry: CompiledJsEntry,
+            color: string,
+            width: number,
+            height: number,
+            vp: Viewport,
+            isInteracting: boolean
+        ) => {
+            if (!entry.code) return;
+
+            const dpr = dprRef.current;
+            const xSpan = vp.xMax - vp.xMin;
+            const ySpan = vp.yMax - vp.yMin;
+            if (xSpan <= 0 || ySpan <= 0) return;
+
             ctx.beginPath();
             ctx.strokeStyle = color;
             ctx.lineWidth = 2 * dpr;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
 
-            if (isImplicit) {
-                const stepPx = 6 * dpr;
-                const resX = Math.ceil(width / stepPx);
-                const resY = Math.ceil(height / stepPx);
-                const dx = (vp.xMax - vp.xMin) / resX;
-                const dy = (vp.yMax - vp.yMin) / resY;
+            if (entry.kind === 'vector_field' || entry.kind === 'slope_field') {
+                const cols = isInteracting ? 12 : 18;
+                const rows = isInteracting ? 9 : 14;
+                const cellDx = xSpan / cols;
+                const cellDy = ySpan / rows;
+                const cellPx = Math.min(width / cols, height / rows);
+                const scope = { x: 0, y: 0, ln: Math.log, sgn: Math.sign };
 
-                const values: number[][] = [];
-                for (let i = 0; i <= resX; i++) {
-                    values[i] = [];
-                    const x = vp.xMin + i * dx;
-                    for (let j = 0; j <= resY; j++) {
-                        const y = vp.yMin + j * dy;
-                        try {
-                            values[i][j] = code.evaluate({ x, y, ln: Math.log, sgn: Math.sign });
-                        } catch {
-                            values[i][j] = NaN;
+                const evalVec = (x: number, y: number): [number, number] => {
+                    scope.x = x;
+                    scope.y = y;
+                    try {
+                        if (entry.kind === 'slope_field') {
+                            const slope = entry.code!.evaluate(scope);
+                            return typeof slope === 'number' && Number.isFinite(slope)
+                                ? [1, slope]
+                                : [NaN, NaN];
                         }
+                        const vx = entry.code!.evaluate(scope);
+                        const vy = entry.codeQ!.evaluate(scope);
+                        return typeof vx === 'number' &&
+                            typeof vy === 'number' &&
+                            Number.isFinite(vx) &&
+                            Number.isFinite(vy)
+                            ? [vx, vy]
+                            : [NaN, NaN];
+                    } catch {
+                        return [NaN, NaN];
+                    }
+                };
+
+                ctx.lineWidth = 1.4 * dpr;
+                for (let i = 0; i < cols; i++) {
+                    const x = vp.xMin + (i + 0.5) * cellDx;
+                    for (let j = 0; j < rows; j++) {
+                        const y = vp.yMin + (j + 0.5) * cellDy;
+                        const [vx, vy] = evalVec(x, y);
+                        if (!Number.isFinite(vx) || !Number.isFinite(vy)) continue;
+
+                        const spx = (vx / xSpan) * width;
+                        const spy = -(vy / ySpan) * height;
+                        const smag = Math.hypot(spx, spy);
+                        if (smag < 1e-9) continue;
+
+                        const ux = spx / smag;
+                        const uy = spy / smag;
+                        const rawMag = Math.hypot(vx, vy);
+                        const arrowLen = cellPx * (0.35 + 0.32 * Math.tanh(rawMag * 0.35));
+
+                        const cx = ((x - vp.xMin) / xSpan) * width;
+                        const cy = height - ((y - vp.yMin) / ySpan) * height;
+                        const x0 = cx - 0.5 * arrowLen * ux;
+                        const y0 = cy - 0.5 * arrowLen * uy;
+                        const x1 = cx + 0.5 * arrowLen * ux;
+                        const y1 = cy + 0.5 * arrowLen * uy;
+
+                        ctx.moveTo(x0, y0);
+                        ctx.lineTo(x1, y1);
+
+                        const headLen = arrowLen * 0.28;
+                        const cosA = -0.88294759285;
+                        const sinA = 0.46947156278;
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x1 + headLen * (ux * cosA - uy * sinA), y1 + headLen * (ux * sinA + uy * cosA));
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x1 + headLen * (ux * cosA + uy * sinA), y1 + headLen * (-ux * sinA + uy * cosA));
+                    }
+                }
+            } else if (entry.kind === 'polar') {
+                const steps = isInteracting ? 360 : 900;
+                const thetaMax = 4 * Math.PI;
+                const dTheta = thetaMax / steps;
+                const scope = { theta: 0, t: 0, x: 0, ln: Math.log, sgn: Math.sign };
+                const invXSpan = width / xSpan;
+                const invYSpan = height / ySpan;
+
+                let hasPrev = false;
+                for (let i = 0; i <= steps; i++) {
+                    const theta = i * dTheta;
+                    scope.theta = theta;
+                    scope.t = theta;
+                    try {
+                        const r = entry.code.evaluate(scope);
+                        if (typeof r === 'number' && Number.isFinite(r)) {
+                            const px = (r * Math.cos(theta) - vp.xMin) * invXSpan;
+                            const py = height - (r * Math.sin(theta) - vp.yMin) * invYSpan;
+                            if (!hasPrev) {
+                                ctx.moveTo(px, py);
+                                hasPrev = true;
+                            } else {
+                                ctx.lineTo(px, py);
+                            }
+                        } else {
+                            hasPrev = false;
+                        }
+                    } catch {
+                        hasPrev = false;
+                    }
+                }
+            } else if (entry.kind === 'implicit') {
+                // Adaptive grid: fast 12px cells while dragging/zooming, crisp 4px + 2x2 sub-cell refinement when settled
+                const stepPx = (isInteracting ? 12 : 4) * dpr;
+                const resX = Math.min(360, Math.max(8, Math.ceil(width / stepPx)));
+                const resY = Math.min(260, Math.max(8, Math.ceil(height / stepPx)));
+                const dx = xSpan / resX;
+                const dy = ySpan / resY;
+                const scope = { x: 0, y: 0, ln: Math.log, sgn: Math.sign };
+
+                const evalImplicit = (x: number, y: number): number => {
+                    scope.x = x;
+                    scope.y = y;
+                    try {
+                        const val = entry.code!.evaluate(scope);
+                        return typeof val === 'number' ? val : NaN;
+                    } catch {
+                        return NaN;
+                    }
+                };
+
+                const stride = resY + 1;
+                const values = new Float64Array((resX + 1) * stride);
+
+                for (let i = 0; i <= resX; i++) {
+                    const gx = vp.xMin + i * dx;
+                    const base = i * stride;
+                    for (let j = 0; j <= resY; j++) {
+                        values[base + j] = evalImplicit(gx, vp.yMin + j * dy);
                     }
                 }
 
-                const interp = (v1: number, v2: number) =>
-                    Math.abs(v2 - v1) < 1e-9 ? 0.5 : (0 - v1) / (v2 - v1);
+                const invXSpan = width / xSpan;
+                const invYSpan = height / ySpan;
+
+                const refineEdge = (
+                    ax: number,
+                    ay: number,
+                    va: number,
+                    bx: number,
+                    by: number,
+                    vb: number
+                ): [number, number] => {
+                    if (isInteracting) {
+                        const denom = vb - va;
+                        const t = Math.abs(denom) < 1e-12 ? 0.5 : Math.max(0, Math.min(1, -va / denom));
+                        return [
+                            (ax + t * (bx - ax) - vp.xMin) * invXSpan,
+                            height - (ay + t * (by - ay) - vp.yMin) * invYSpan,
+                        ];
+                    }
+                    let loX = ax;
+                    let loY = ay;
+                    let loV = va;
+                    let hiX = bx;
+                    let hiY = by;
+                    let hiV = vb;
+                    for (let iter = 0; iter < 4; iter++) {
+                        const mx = 0.5 * (loX + hiX);
+                        const my = 0.5 * (loY + hiY);
+                        const mv = evalImplicit(mx, my);
+                        if (!Number.isFinite(mv)) break;
+                        if (loV * mv <= 0) {
+                            hiX = mx;
+                            hiY = my;
+                            hiV = mv;
+                        } else {
+                            loX = mx;
+                            loY = my;
+                            loV = mv;
+                        }
+                    }
+                    const denom = hiV - loV;
+                    const t = Math.abs(denom) < 1e-12 ? 0.5 : Math.max(0, Math.min(1, -loV / denom));
+                    return [
+                        (loX + t * (hiX - loX) - vp.xMin) * invXSpan,
+                        height - (loY + t * (hiY - loY) - vp.yMin) * invYSpan,
+                    ];
+                };
+
+                const emitCell = (
+                    cx0: number,
+                    cy0: number,
+                    cdx: number,
+                    cdy: number,
+                    v00: number,
+                    v10: number,
+                    v11: number,
+                    v01: number
+                ) => {
+                    if (
+                        !Number.isFinite(v00) ||
+                        !Number.isFinite(v10) ||
+                        !Number.isFinite(v11) ||
+                        !Number.isFinite(v01)
+                    ) {
+                        return;
+                    }
+                    let caseIdx = 0;
+                    if (v00 > 0) caseIdx |= 1;
+                    if (v10 > 0) caseIdx |= 2;
+                    if (v11 > 0) caseIdx |= 4;
+                    if (v01 > 0) caseIdx |= 8;
+                    if (caseIdx === 0 || caseIdx === 15) return;
+
+                    const p0 = () => refineEdge(cx0, cy0, v00, cx0 + cdx, cy0, v10);
+                    const p1 = () => refineEdge(cx0 + cdx, cy0, v10, cx0 + cdx, cy0 + cdy, v11);
+                    const p2 = () => refineEdge(cx0, cy0 + cdy, v01, cx0 + cdx, cy0 + cdy, v11);
+                    const p3 = () => refineEdge(cx0, cy0, v00, cx0, cy0 + cdy, v01);
+
+                    const seg = (a: [number, number], b: [number, number]) => {
+                        ctx.moveTo(a[0], a[1]);
+                        ctx.lineTo(b[0], b[1]);
+                    };
+
+                    switch (caseIdx) {
+                        case 1:
+                        case 14:
+                            seg(p3(), p0());
+                            break;
+                        case 2:
+                        case 13:
+                            seg(p0(), p1());
+                            break;
+                        case 3:
+                        case 12:
+                            seg(p3(), p1());
+                            break;
+                        case 4:
+                        case 11:
+                            seg(p1(), p2());
+                            break;
+                        case 5:
+                            seg(p3(), p2());
+                            seg(p0(), p1());
+                            break;
+                        case 6:
+                        case 9:
+                            seg(p0(), p2());
+                            break;
+                        case 7:
+                        case 8:
+                            seg(p3(), p2());
+                            break;
+                        case 10:
+                            seg(p0(), p3());
+                            seg(p1(), p2());
+                            break;
+                    }
+                };
 
                 for (let i = 0; i < resX; i++) {
+                    const x = vp.xMin + i * dx;
+                    const base0 = i * stride;
+                    const base1 = (i + 1) * stride;
                     for (let j = 0; j < resY; j++) {
-                        const x = vp.xMin + i * dx;
                         const y = vp.yMin + j * dy;
-                        const v00 = values[i][j];
-                        const v10 = values[i + 1][j];
-                        const v11 = values[i + 1][j + 1];
-                        const v01 = values[i][j + 1];
+                        const v00 = values[base0 + j];
+                        const v10 = values[base1 + j];
+                        const v11 = values[base1 + j + 1];
+                        const v01 = values[base0 + j + 1];
 
-                        if (isNaN(v00) || isNaN(v10) || isNaN(v11) || isNaN(v01)) continue;
+                        if (
+                            !Number.isFinite(v00) ||
+                            !Number.isFinite(v10) ||
+                            !Number.isFinite(v11) ||
+                            !Number.isFinite(v01)
+                        ) {
+                            continue;
+                        }
 
                         let caseIdx = 0;
                         if (v00 > 0) caseIdx |= 1;
@@ -241,187 +692,237 @@ export function GraphCanvas({ theme }: { theme?: string }) {
                         if (v01 > 0) caseIdx |= 8;
                         if (caseIdx === 0 || caseIdx === 15) continue;
 
-                        const getP0 = () => ({ x: x + dx * interp(v00, v10), y });
-                        const getP1 = () => ({ x: x + dx, y: y + dy * interp(v10, v11) });
-                        const getP2 = () => ({ x: x + dx * interp(v01, v11), y: y + dy });
-                        const getP3 = () => ({ x, y: y + dy * interp(v00, v01) });
+                        if (isInteracting) {
+                            emitCell(x, y, dx, dy, v00, v10, v11, v01);
+                        } else {
+                            // 2x2 sub-cell refinement on active cells gives ~2px effective resolution when settled
+                            const hdx = 0.5 * dx;
+                            const hdy = 0.5 * dy;
+                            const xm = x + hdx;
+                            const ym = y + hdy;
+                            const vb = evalImplicit(xm, y);
+                            const vt = evalImplicit(xm, y + dy);
+                            const vl = evalImplicit(x, ym);
+                            const vr = evalImplicit(x + dx, ym);
+                            const vc = evalImplicit(xm, ym);
 
-                        const drawLine = (
-                            pA: { x: number; y: number },
-                            pB: { x: number; y: number }
-                        ) => {
-                            const start = toPx(pA.x, pA.y, width, height, vp);
-                            const end = toPx(pB.x, pB.y, width, height, vp);
-                            ctx.moveTo(start.px, start.py);
-                            ctx.lineTo(end.px, end.py);
-                        };
-
-                        switch (caseIdx) {
-                            case 1: drawLine(getP3(), getP0()); break;
-                            case 2: drawLine(getP0(), getP1()); break;
-                            case 3: drawLine(getP3(), getP1()); break;
-                            case 4: drawLine(getP1(), getP2()); break;
-                            case 5: drawLine(getP3(), getP2()); drawLine(getP0(), getP1()); break;
-                            case 6: drawLine(getP0(), getP2()); break;
-                            case 7: drawLine(getP3(), getP2()); break;
-                            case 8: drawLine(getP2(), getP3()); break;
-                            case 9: drawLine(getP0(), getP2()); break;
-                            case 10: drawLine(getP0(), getP3()); drawLine(getP1(), getP2()); break;
-                            case 11: drawLine(getP1(), getP2()); break;
-                            case 12: drawLine(getP3(), getP1()); break;
-                            case 13: drawLine(getP0(), getP1()); break;
-                            case 14: drawLine(getP3(), getP0()); break;
+                            emitCell(x, y, hdx, hdy, v00, vb, vc, vl);
+                            emitCell(xm, y, hdx, hdy, vb, v10, vr, vc);
+                            emitCell(x, ym, hdx, hdy, vl, vc, vt, v01);
+                            emitCell(xm, ym, hdx, hdy, vc, vr, v11, vt);
                         }
                     }
                 }
-            } else {
-                let firstPoint = true;
-                let lastPy = 0;
-                const xRange = vp.xMax - vp.xMin;
-                for (let px = 0; px <= width; px += 2) {
-                    const x = vp.xMin + (px / width) * xRange;
-                    try {
-                        const y = code.evaluate({ x, ln: Math.log, sgn: Math.sign });
-                        if (typeof y === 'number' && isFinite(y)) {
-                            const py = height - ((y - vp.yMin) / (vp.yMax - vp.yMin)) * height;
-                            if (firstPoint || Math.abs(py - lastPy) > height) {
-                                ctx.moveTo(px, py);
-                                firstPoint = false;
-                            } else {
-                                ctx.lineTo(px, py);
-                            }
-                            lastPy = py;
+            } else if (entry.evalX) {
+                // Explicit curve with safe Y clamping so extreme zoom values never corrupt Canvas path rendering
+                const stepPx = (isInteracting ? 3 : 2) * dpr;
+                const invYSpan = height / ySpan;
+                const clipMin = -height * 2;
+                const clipMax = height * 3;
+
+                let hasPrev = false;
+                let prevPy = 0;
+                let prevY = 0;
+
+                for (let px = 0; px <= width; px += stepPx) {
+                    const x = vp.xMin + (px / width) * xSpan;
+                    const y = entry.evalX(x);
+
+                    if (Number.isFinite(y)) {
+                        const rawPy = height - (y - vp.yMin) * invYSpan;
+                        const clampedPy = Math.max(clipMin, Math.min(clipMax, rawPy));
+                        const bothOffTop = rawPy < clipMin && prevPy < clipMin;
+                        const bothOffBottom = rawPy > clipMax && prevPy > clipMax;
+
+                        if (!hasPrev) {
+                            ctx.moveTo(px, clampedPy);
+                            hasPrev = true;
+                        } else if (bothOffTop || bothOffBottom) {
+                            ctx.moveTo(px, clampedPy);
+                        } else if (
+                            Math.abs(rawPy - prevPy) > height * 1.25 &&
+                            prevY * y < 0
+                        ) {
+                            // Likely vertical asymptote sign flip (e.g., 1/x, tan(x))
+                            ctx.moveTo(px, clampedPy);
                         } else {
-                            firstPoint = true;
+                            ctx.lineTo(px, clampedPy);
                         }
-                    } catch {
-                        firstPoint = true;
+                        prevPy = rawPy;
+                        prevY = y;
+                    } else {
+                        hasPrev = false;
                     }
                 }
             }
+
             ctx.stroke();
         },
         []
     );
 
     const drawFeatureDots = useCallback(
-        (
-            ctx: CanvasRenderingContext2D,
-            points: GraphFeaturePoint[],
-            dpr: number
-        ) => {
+        (ctx: CanvasRenderingContext2D, points: GraphFeaturePoint[], dpr: number) => {
+            const fill = themeRef.current === 'dark' ? '#18181b' : '#ffffff';
             for (const fp of points) {
                 const isIntersection = fp.type === FeaturePointType.INTERSECTION;
                 ctx.beginPath();
                 ctx.arc(fp.px, fp.py, (isIntersection ? 5 : 4.2) * dpr, 0, Math.PI * 2);
-                ctx.fillStyle = theme === 'dark' ? '#18181b' : '#ffffff';
+                ctx.fillStyle = fill;
                 ctx.fill();
                 ctx.lineWidth = 2 * dpr;
                 ctx.strokeStyle = fp.color;
                 ctx.stroke();
             }
         },
-        [theme]
+        []
     );
 
-    const renderFrame = useCallback(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+    const renderFrame = useCallback(
+        (isInteracting = false) => {
+            const canvas = canvasRef.current;
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
 
-        const width = canvas.width;
-        const height = canvas.height;
-        const dpr = window.devicePixelRatio || 1;
-        dprRef.current = dpr;
-        const vp = activeViewportRef.current;
+            const width = canvas.width;
+            const height = canvas.height;
+            if (width <= 0 || height <= 0) return;
 
-        drawGrid(ctx, width, height, vp);
+            const dpr = window.devicePixelRatio || 1;
+            dprRef.current = dpr;
+            const vp = activeViewportRef.current;
+            if (!isValidViewport(vp)) return;
 
-        const visibleEquations = equations.filter(
-            (eq) => eq.visible && eq.expression.trim().length > 0
-        );
-        let newFeatures: GraphFeaturePoint[] = [];
+            drawGrid(ctx, width, height, vp);
 
-        if (eigenPlotWasm.isReady()) {
-            const activeIds = new Set(equations.map((e) => e.id));
-            eigenPlotWasm.pruneDeletedEquations(activeIds);
+            const currentEquations = equationsRef.current;
+            const visibleEquations = currentEquations.filter(
+                (eq) => eq.visible && eq.expression.trim().length > 0
+            );
 
-            const wasmVp = {
-                xMin: vp.xMin,
-                xMax: vp.xMax,
-                yMin: vp.yMin,
-                yMax: vp.yMax,
-                widthPx: width,
-                heightPx: height,
-            };
+            let newFeatures: GraphFeaturePoint[] = [];
 
-            for (const eq of visibleEquations) {
-                const eqType = eigenPlotWasm.syncEquation(eq.id, eq.expression);
-                if (eqType === 0) continue;
+            if (eigenPlotWasm.isReady()) {
+                const activeIds = new Set(currentEquations.map((e) => e.id));
+                eigenPlotWasm.pruneDeletedEquations(activeIds);
 
-                const vertices = eigenPlotWasm.sampleEquationZeroCopy(eq.id, wasmVp);
-                if (vertices && vertices.length >= 4) {
-                    ctx.beginPath();
-                    ctx.strokeStyle = eq.color;
-                    ctx.lineWidth = 2.2 * dpr;
-                    ctx.lineCap = 'round';
+                const wasmVp = {
+                    xMin: vp.xMin,
+                    xMax: vp.xMax,
+                    yMin: vp.yMin,
+                    yMax: vp.yMax,
+                    widthPx: width,
+                    heightPx: height,
+                };
 
-                    for (let i = 0; i + 3 < vertices.length; i += 4) {
-                        ctx.moveTo(vertices[i], vertices[i + 1]);
-                        ctx.lineTo(vertices[i + 2], vertices[i + 3]);
+                for (const eq of visibleEquations) {
+                    const eqType = eigenPlotWasm.syncEquation(eq.id, eq.expression);
+                    if (eqType === 0) continue;
+
+                    const vertices = eigenPlotWasm.sampleEquationZeroCopy(eq.id, wasmVp);
+                    if (vertices && vertices.length >= 4) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = eq.color;
+                        ctx.lineWidth = 2.2 * dpr;
+                        ctx.lineCap = 'round';
+
+                        for (let i = 0; i + 3 < vertices.length; i += 4) {
+                            ctx.moveTo(vertices[i], vertices[i + 1]);
+                            ctx.lineTo(vertices[i + 2], vertices[i + 3]);
+                        }
+                        ctx.stroke();
                     }
-                    ctx.stroke();
+
+                    if (!isInteracting) {
+                        eigenPlotWasm.computeFeatures(eq.id, eq.color, wasmVp, newFeatures);
+                    }
                 }
 
-                eigenPlotWasm.computeFeatures(eq.id, eq.color, wasmVp, newFeatures);
-            }
-
-            // Pairwise intersections between visible curves
-            for (let i = 0; i < visibleEquations.length; i++) {
-                for (let j = i + 1; j < visibleEquations.length; j++) {
-                    eigenPlotWasm.computeIntersections(
-                        visibleEquations[i].id,
-                        visibleEquations[j].id,
-                        '#10b981',
-                        wasmVp,
-                        newFeatures
+                if (!isInteracting) {
+                    for (let i = 0; i < visibleEquations.length; i++) {
+                        for (let j = i + 1; j < visibleEquations.length; j++) {
+                            eigenPlotWasm.computeIntersections(
+                                visibleEquations[i].id,
+                                visibleEquations[j].id,
+                                '#10b981',
+                                wasmVp,
+                                newFeatures
+                            );
+                        }
+                    }
+                }
+            } else {
+                const compiledExplicit: CompiledExplicitFn[] = [];
+                for (const eq of visibleEquations) {
+                    const entry = getCompiledJs(eq);
+                    evaluateFallbackMathJs(
+                        ctx,
+                        entry,
+                        eq.color,
+                        width,
+                        height,
+                        vp,
+                        isInteracting
                     );
+                    if (!isInteracting && entry.evalX) {
+                        compiledExplicit.push({
+                            id: eq.id,
+                            color: eq.color,
+                            evalX: entry.evalX,
+                        });
+                    }
+                }
+
+                if (!isInteracting && compiledExplicit.length > 0) {
+                    newFeatures = computeJsFeaturePoints(compiledExplicit, vp, width, height);
                 }
             }
-        } else {
-            const compiledExplicit: CompiledExplicitFn[] = [];
-            for (const eq of visibleEquations) {
-                evaluateFallbackMathJs(ctx, eq.expression, eq.color, width, height, vp);
-                const compiled = compileExplicitForFeatures(eq.id, eq.expression, eq.color);
-                if (compiled) compiledExplicit.push(compiled);
+
+            if (!isInteracting) {
+                featurePointsRef.current = newFeatures;
+                drawFeatureDots(ctx, newFeatures, dpr);
+                setRenderedViewport((prev) =>
+                    prev.xMin === vp.xMin &&
+                    prev.xMax === vp.xMax &&
+                    prev.yMin === vp.yMin &&
+                    prev.yMax === vp.yMax
+                        ? prev
+                        : vp
+                );
             }
+        },
+        [drawGrid, evaluateFallbackMathJs, drawFeatureDots, getCompiledJs]
+    );
 
-            newFeatures = computeJsFeaturePoints(compiledExplicit, vp, width, height);
-        }
-
-        featurePointsRef.current = newFeatures;
-        drawFeatureDots(ctx, newFeatures, dpr);
-    }, [equations, drawGrid, evaluateFallbackMathJs, drawFeatureDots]);
-
-    const scheduleRender = useCallback(() => {
-        if (rafIdRef.current !== null) return;
-        rafIdRef.current = requestAnimationFrame(() => {
-            rafIdRef.current = null;
-            renderFrame();
-        });
-    }, [renderFrame]);
+    const scheduleRender = useCallback(
+        (isInteracting = false) => {
+            if (rafIdRef.current !== null) return;
+            rafIdRef.current = requestAnimationFrame(() => {
+                rafIdRef.current = null;
+                renderFrame(isInteracting);
+            });
+        },
+        [renderFrame]
+    );
 
     const handleResize = useCallback(() => {
         if (!canvasRef.current || !containerRef.current) return;
         const { width, height } = containerRef.current.getBoundingClientRect();
+        if (width <= 0 || height <= 0) return;
         const dpr = window.devicePixelRatio || 1;
         dprRef.current = dpr;
-        canvasRef.current.width = width * dpr;
-        canvasRef.current.height = height * dpr;
+        const pxW = Math.round(width * dpr);
+        const pxH = Math.round(height * dpr);
+        canvasRef.current.width = pxW;
+        canvasRef.current.height = pxH;
         canvasRef.current.style.width = `${width}px`;
         canvasRef.current.style.height = `${height}px`;
-        renderFrame();
+        // Lock 1:1 square aspect ratio so curves never stretch on widescreen or resize
+        const matched = matchCanvasAspect(activeViewportRef.current, pxW, pxH);
+        activeViewportRef.current = matched;
+        setRenderedViewport(matched);
+        renderFrame(false);
     }, [renderFrame]);
 
     useEffect(() => {
@@ -443,13 +944,78 @@ export function GraphCanvas({ theme }: { theme?: string }) {
     }, [handleResize]);
 
     useEffect(() => {
-        renderFrame();
+        renderFrame(false);
     }, [equations, viewport, theme, wasmReady, renderFrame]);
 
-    // High-frequency pointer interactions (120fps without React state thrashing)
-    const isDragging = useRef(false);
-    const didDrag = useRef(false);
-    const lastMousePos = useRef({ x: 0, y: 0 });
+    // Native non-passive wheel listener: smooth exponential zoom + debounced React state commit (0 jank / 0 snapping)
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!container) return;
+
+        const handleNativeWheel = (e: WheelEvent) => {
+            e.preventDefault();
+            if (!canvasRef.current) return;
+
+            const rect = canvasRef.current.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+
+            // Smooth proportional zoom factor for both trackpad pinch/scroll and discrete mouse wheels
+            const clampedDelta = Math.max(-140, Math.min(140, e.deltaY));
+            const factor = Math.exp(clampedDelta * 0.0018);
+
+            const vp = activeViewportRef.current;
+            const currentWidth = vp.xMax - vp.xMin;
+            const currentHeight = vp.yMax - vp.yMin;
+            const projectedWidth = currentWidth * factor;
+            const projectedHeight = currentHeight * factor;
+
+            if (
+                projectedWidth < 1e-9 ||
+                projectedWidth > 1e9 ||
+                projectedHeight < 1e-9 ||
+                projectedHeight > 1e9
+            ) {
+                return;
+            }
+
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            const cx = vp.xMin + (mouseX / rect.width) * currentWidth;
+            const cy = vp.yMin + ((rect.height - mouseY) / rect.height) * currentHeight;
+
+            activeViewportRef.current = {
+                xMin: cx - (cx - vp.xMin) * factor,
+                xMax: cx + (vp.xMax - cx) * factor,
+                yMin: cy - (cy - vp.yMin) * factor,
+                yMax: cy + (vp.yMax - cy) * factor,
+            };
+
+            isWheelZoomingRef.current = true;
+            setHoveredFeature(null);
+            scheduleRender(true);
+
+            if (wheelSettleTimerRef.current) {
+                clearTimeout(wheelSettleTimerRef.current);
+            }
+            wheelSettleTimerRef.current = setTimeout(() => {
+                isWheelZoomingRef.current = false;
+                wheelSettleTimerRef.current = null;
+                renderFrame(false);
+                setViewport(activeViewportRef.current);
+            }, 140);
+        };
+
+        container.addEventListener('wheel', handleNativeWheel, { passive: false });
+        return () => {
+            container.removeEventListener('wheel', handleNativeWheel);
+            if (wheelSettleTimerRef.current) {
+                clearTimeout(wheelSettleTimerRef.current);
+            }
+            if (rafIdRef.current !== null) {
+                cancelAnimationFrame(rafIdRef.current);
+            }
+        };
+    }, [scheduleRender, renderFrame, setViewport]);
 
     const findNearestFeature = (clientX: number, clientY: number): GraphFeaturePoint | null => {
         if (!canvasRef.current) return null;
@@ -472,9 +1038,9 @@ export function GraphCanvas({ theme }: { theme?: string }) {
     };
 
     const onMouseDown = (e: React.MouseEvent) => {
-        isDragging.current = true;
-        didDrag.current = false;
-        lastMousePos.current = { x: e.clientX, y: e.clientY };
+        isDraggingRef.current = true;
+        didDragRef.current = false;
+        lastMousePosRef.current = { x: e.clientX, y: e.clientY };
         setHoveredFeature(null);
     };
 
@@ -482,7 +1048,7 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         if (!canvasRef.current) return;
         const rect = canvasRef.current.getBoundingClientRect();
 
-        if (!isDragging.current) {
+        if (!isDraggingRef.current) {
             const closest = findNearestFeature(e.clientX, e.clientY);
             if (closest) {
                 const dpr = dprRef.current || 1;
@@ -499,10 +1065,10 @@ export function GraphCanvas({ theme }: { theme?: string }) {
             return;
         }
 
-        const dxPx = e.clientX - lastMousePos.current.x;
-        const dyPx = e.clientY - lastMousePos.current.y;
+        const dxPx = e.clientX - lastMousePosRef.current.x;
+        const dyPx = e.clientY - lastMousePosRef.current.y;
         if (Math.abs(dxPx) > 2 || Math.abs(dyPx) > 2) {
-            didDrag.current = true;
+            didDragRef.current = true;
         }
 
         const vp = activeViewportRef.current;
@@ -519,17 +1085,17 @@ export function GraphCanvas({ theme }: { theme?: string }) {
             yMax: vp.yMax - dyMath,
         };
 
-        lastMousePos.current = { x: e.clientX, y: e.clientY };
-        scheduleRender();
+        lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+        scheduleRender(true);
     };
 
     const onMouseUp = (e: React.MouseEvent) => {
-        if (isDragging.current) {
-            isDragging.current = false;
-            if (didDrag.current) {
+        if (isDraggingRef.current) {
+            isDraggingRef.current = false;
+            if (didDragRef.current) {
+                renderFrame(false);
                 setViewport(activeViewportRef.current);
             } else {
-                // Click without dragging: toggle pinned coordinate pill if clicking a feature dot
                 const clicked = findNearestFeature(e.clientX, e.clientY);
                 if (clicked) {
                     setPinnedPoints((prev) => {
@@ -557,72 +1123,45 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         }
     };
 
-    const onWheel = (e: React.WheelEvent) => {
-        e.preventDefault();
-        if (!canvasRef.current) return;
-
-        const zoomIntensity = 0.1;
-        const factor = e.deltaY > 0 ? 1 + zoomIntensity : 1 - zoomIntensity;
-        const rect = canvasRef.current.getBoundingClientRect();
-        const mouseX = e.clientX - rect.left;
-        const mouseY = e.clientY - rect.top;
-
-        const vp = activeViewportRef.current;
-        const currentWidth = vp.xMax - vp.xMin;
-        const projectedWidth = currentWidth * factor;
-        if (projectedWidth < 1e-12 || projectedWidth > 1e12) return;
-
-        const { x: cx, y: cy } = toMath(mouseX, mouseY, rect.width, rect.height, vp);
-
-        const nextVp: Viewport = {
-            xMin: cx - (cx - vp.xMin) * factor,
-            xMax: cx + (vp.xMax - cx) * factor,
-            yMin: cy - (cy - vp.yMin) * factor,
-            yMax: cy + (vp.yMax - cy) * factor,
-        };
-
-        activeViewportRef.current = nextVp;
-        scheduleRender();
-        setViewport(nextVp);
-    };
-
     return (
         <div
             ref={containerRef}
-            className={`relative w-full h-full select-none ${
+            className={`relative h-full w-full select-none ${
                 isHoveringPoint ? 'cursor-pointer' : 'cursor-move'
             }`}
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}
             onMouseUp={onMouseUp}
             onMouseLeave={() => {
-                if (isDragging.current && didDrag.current) {
+                if (isDraggingRef.current && didDragRef.current) {
+                    isDraggingRef.current = false;
+                    renderFrame(false);
                     setViewport(activeViewportRef.current);
+                } else {
+                    isDraggingRef.current = false;
                 }
-                isDragging.current = false;
                 setHoveredFeature(null);
                 setIsHoveringPoint(false);
             }}
-            onWheel={onWheel}
         >
-            <canvas ref={canvasRef} className="block w-full h-full" />
+            <canvas ref={canvasRef} className="block h-full w-full" />
 
             {/* Pinned Desmos-style coordinate labels */}
             {pinnedPoints.map((pt, idx) => {
-                const xSpan = viewport.xMax - viewport.xMin;
-                const ySpan = viewport.yMax - viewport.yMin;
+                const xSpan = renderedViewport.xMax - renderedViewport.xMin;
+                const ySpan = renderedViewport.yMax - renderedViewport.yMin;
                 if (
-                    pt.mathX < viewport.xMin ||
-                    pt.mathX > viewport.xMax ||
-                    pt.mathY < viewport.yMin ||
-                    pt.mathY > viewport.yMax ||
+                    pt.mathX < renderedViewport.xMin ||
+                    pt.mathX > renderedViewport.xMax ||
+                    pt.mathY < renderedViewport.yMin ||
+                    pt.mathY > renderedViewport.yMax ||
                     xSpan <= 0 ||
                     ySpan <= 0
                 ) {
                     return null;
                 }
-                const leftPct = ((pt.mathX - viewport.xMin) / xSpan) * 100;
-                const topPct = (1 - (pt.mathY - viewport.yMin) / ySpan) * 100;
+                const leftPct = ((pt.mathX - renderedViewport.xMin) / xSpan) * 100;
+                const topPct = (1 - (pt.mathY - renderedViewport.yMin) / ySpan) * 100;
 
                 return (
                     <div
@@ -635,7 +1174,7 @@ export function GraphCanvas({ theme }: { theme?: string }) {
                     >
                         <div className="flex items-center gap-1.5 font-mono text-foreground">
                             <span
-                                className="size-2 rounded-full shrink-0"
+                                className="size-2 shrink-0 rounded-full"
                                 style={{ backgroundColor: pt.color }}
                             />
                             <span>
