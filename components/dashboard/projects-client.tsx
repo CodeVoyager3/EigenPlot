@@ -242,26 +242,27 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
   return (
     <div className="flex h-full flex-col bg-white text-[#0a0a0a]">
       {/* Editorial Top Breadcrumb Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#e5e8ef] bg-white px-6">
-        <div className="flex items-center gap-2 text-[13px]">
-          <span className="text-[#8a94a6]">EigenPlot</span>
-          <ChevronRight className="size-3.5 text-[#8a94a6]/70" aria-hidden="true" />
-          <span className="font-medium text-[#0a0a0a]">Projects</span>
-          <span className="ml-1 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#4b5563]">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#e5e8ef] bg-white px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2 text-[13px]">
+          <span className="hidden text-[#8a94a6] sm:inline">EigenPlot</span>
+          <ChevronRight className="hidden size-3.5 text-[#8a94a6]/70 sm:inline" aria-hidden="true" />
+          <span className="truncate font-medium text-[#0a0a0a]">Projects</span>
+          <span className="ml-0.5 shrink-0 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#4b5563]">
             {projects.length}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button
             asChild
             variant="outline"
             size="sm"
-            className="h-8 gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc]"
+            className="h-9 gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc] sm:h-8 sm:px-3.5"
           >
             <Link href="/calculator">
               <Grid2x2 className="size-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Open Studio</span>
+              <span className="sm:hidden">Studio</span>
             </Link>
           </Button>
 
@@ -270,10 +271,11 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
               <Button
                 type="button"
                 size="sm"
-                className="h-8 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-3.5 text-xs font-medium text-white hover:bg-[#3b588c]"
+                className="h-9 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-3 text-xs font-medium text-white hover:bg-[#3b588c] sm:h-8 sm:px-3.5"
               >
                 <CirclePlus className="size-3.5" aria-hidden="true" />
-                <span>New Project</span>
+                <span className="hidden sm:inline">New Project</span>
+                <span className="sm:hidden">New</span>
               </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
@@ -318,8 +320,8 @@ export function ProjectsClient({ projects }: ProjectsClientProps) {
       </header>
 
       {/* Scrollable Workspace Content */}
-      <div className="flex-1 overflow-y-auto px-6 py-7">
-        <div className="mx-auto max-w-6xl space-y-7">
+      <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-7">
+        <div className="mx-auto max-w-6xl space-y-6 sm:space-y-7">
           {/* Editorial KPI Hairline Strip */}
           <div className="grid grid-cols-1 border-t border-l border-[#e5e8ef] sm:grid-cols-2 lg:grid-cols-4">
             <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">

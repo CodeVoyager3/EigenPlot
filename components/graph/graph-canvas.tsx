@@ -129,6 +129,13 @@ export function GraphCanvas({ theme }: { theme?: string }) {
     const isWheelZoomingRef = useRef(false);
     const wheelSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastMousePosRef = useRef({ x: 0, y: 0 });
+    const touchStateRef = useRef<{
+        mode: 'none' | 'pan' | 'pinch';
+        didMove: boolean;
+        lastX: number;
+        lastY: number;
+        lastDist: number;
+    }>({ mode: 'none', didMove: false, lastX: 0, lastY: 0, lastDist: 0 });
 
     const [wasmReady, setWasmReady] = useState(false);
     const [hoveredFeature, setHoveredFeature] = useState<{
@@ -1121,13 +1128,17 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         };
     }, [scheduleRender, renderFrame, setViewport]);
 
-    const findNearestFeature = (clientX: number, clientY: number): GraphFeaturePoint | null => {
+    const findNearestFeature = (
+        clientX: number,
+        clientY: number,
+        radiusMultiplier = 1
+    ): GraphFeaturePoint | null => {
         if (!canvasRef.current) return null;
         const rect = canvasRef.current.getBoundingClientRect();
         const dpr = dprRef.current;
         const mousePx = (clientX - rect.left) * dpr;
         const mousePy = (clientY - rect.top) * dpr;
-        const hitRadius = 11 * dpr;
+        const hitRadius = 11 * radiusMultiplier * dpr;
 
         let closest: GraphFeaturePoint | null = null;
         let bestDist = hitRadius;
@@ -1193,6 +1204,29 @@ export function GraphCanvas({ theme }: { theme?: string }) {
         scheduleRender(true);
     };
 
+    const togglePinnedFeature = useCallback((clicked: GraphFeaturePoint) => {
+        setPinnedPoints((prev) => {
+            const existsIdx = prev.findIndex(
+                (p) =>
+                    p.type === clicked.type &&
+                    Math.abs(p.mathX - clicked.mathX) < 1e-4 &&
+                    Math.abs(p.mathY - clicked.mathY) < 1e-4
+            );
+            if (existsIdx >= 0) {
+                return prev.filter((_, idx) => idx !== existsIdx);
+            }
+            return [
+                ...prev,
+                {
+                    mathX: clicked.mathX,
+                    mathY: clicked.mathY,
+                    type: clicked.type,
+                    color: clicked.color,
+                },
+            ];
+        });
+    }, []);
+
     const onMouseUp = (e: React.MouseEvent) => {
         if (isDraggingRef.current) {
             isDraggingRef.current = false;
@@ -1202,40 +1236,131 @@ export function GraphCanvas({ theme }: { theme?: string }) {
             } else {
                 const clicked = findNearestFeature(e.clientX, e.clientY);
                 if (clicked) {
-                    setPinnedPoints((prev) => {
-                        const existsIdx = prev.findIndex(
-                            (p) =>
-                                p.type === clicked.type &&
-                                Math.abs(p.mathX - clicked.mathX) < 1e-4 &&
-                                Math.abs(p.mathY - clicked.mathY) < 1e-4
-                        );
-                        if (existsIdx >= 0) {
-                            return prev.filter((_, idx) => idx !== existsIdx);
-                        }
-                        return [
-                            ...prev,
-                            {
-                                mathX: clicked.mathX,
-                                mathY: clicked.mathY,
-                                type: clicked.type,
-                                color: clicked.color,
-                            },
-                        ];
-                    });
+                    togglePinnedFeature(clicked);
                 }
             }
+        }
+    };
+
+    const onTouchStart = (e: React.TouchEvent) => {
+        setHoveredFeature(null);
+        if (e.touches.length === 1) {
+            const t = e.touches[0];
+            touchStateRef.current = {
+                mode: 'pan',
+                didMove: false,
+                lastX: t.clientX,
+                lastY: t.clientY,
+                lastDist: 0,
+            };
+            isDraggingRef.current = true;
+        } else if (e.touches.length === 2) {
+            const [t1, t2] = [e.touches[0], e.touches[1]];
+            touchStateRef.current = {
+                mode: 'pinch',
+                didMove: true,
+                lastX: 0.5 * (t1.clientX + t2.clientX),
+                lastY: 0.5 * (t1.clientY + t2.clientY),
+                lastDist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY),
+            };
+            isWheelZoomingRef.current = true;
+        }
+    };
+
+    const onTouchMove = (e: React.TouchEvent) => {
+        if (!canvasRef.current) return;
+        const rect = canvasRef.current.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const st = touchStateRef.current;
+        if (st.mode === 'pan' && e.touches.length === 1) {
+            const t = e.touches[0];
+            const dxPx = t.clientX - st.lastX;
+            const dyPx = t.clientY - st.lastY;
+            if (Math.abs(dxPx) > 3 || Math.abs(dyPx) > 3) st.didMove = true;
+
+            const vp = activeViewportRef.current;
+            const dxMath = dxPx * ((vp.xMax - vp.xMin) / rect.width);
+            const dyMath = -dyPx * ((vp.yMax - vp.yMin) / rect.height);
+
+            activeViewportRef.current = {
+                xMin: vp.xMin - dxMath,
+                xMax: vp.xMax - dxMath,
+                yMin: vp.yMin - dyMath,
+                yMax: vp.yMax - dyMath,
+            };
+            st.lastX = t.clientX;
+            st.lastY = t.clientY;
+            scheduleRender(true);
+        } else if (e.touches.length === 2) {
+            const [t1, t2] = [e.touches[0], e.touches[1]];
+            const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            const midX = 0.5 * (t1.clientX + t2.clientX);
+            const midY = 0.5 * (t1.clientY + t2.clientY);
+
+            if (st.mode === 'pinch' && st.lastDist > 0 && dist > 0) {
+                const factor = st.lastDist / dist;
+                const vp = activeViewportRef.current;
+                const currentWidth = vp.xMax - vp.xMin;
+                const currentHeight = vp.yMax - vp.yMin;
+                const projectedWidth = currentWidth * factor;
+                const projectedHeight = currentHeight * factor;
+
+                if (
+                    projectedWidth >= 1e-9 &&
+                    projectedWidth <= 1e9 &&
+                    projectedHeight >= 1e-9 &&
+                    projectedHeight <= 1e9
+                ) {
+                    const cx = vp.xMin + ((midX - rect.left) / rect.width) * currentWidth;
+                    const cy = vp.yMin + ((rect.height - (midY - rect.top)) / rect.height) * currentHeight;
+                    activeViewportRef.current = {
+                        xMin: cx - (cx - vp.xMin) * factor,
+                        xMax: cx + (vp.xMax - cx) * factor,
+                        yMin: cy - (cy - vp.yMin) * factor,
+                        yMax: cy + (vp.yMax - cy) * factor,
+                    };
+                    scheduleRender(true);
+                }
+            }
+            touchStateRef.current = {
+                mode: 'pinch',
+                didMove: true,
+                lastX: midX,
+                lastY: midY,
+                lastDist: dist,
+            };
+        }
+    };
+
+    const onTouchEnd = (e: React.TouchEvent) => {
+        if (e.touches.length === 0) {
+            const st = touchStateRef.current;
+            isDraggingRef.current = false;
+            isWheelZoomingRef.current = false;
+            if (st.mode === 'pan' && !st.didMove) {
+                const tapped = findNearestFeature(st.lastX, st.lastY, 1.8);
+                if (tapped) togglePinnedFeature(tapped);
+            } else if (st.didMove) {
+                renderFrame(false);
+                setViewport(activeViewportRef.current);
+            }
+            touchStateRef.current = { mode: 'none', didMove: false, lastX: 0, lastY: 0, lastDist: 0 };
         }
     };
 
     return (
         <div
             ref={containerRef}
-            className={`relative h-full w-full select-none ${
+            className={`relative h-full w-full touch-none select-none ${
                 isHoveringPoint ? 'cursor-pointer' : 'cursor-move'
             }`}
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}
             onMouseUp={onMouseUp}
+            onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
+            onTouchEnd={onTouchEnd}
             onMouseLeave={() => {
                 if (isDraggingRef.current && didDragRef.current) {
                     isDraggingRef.current = false;

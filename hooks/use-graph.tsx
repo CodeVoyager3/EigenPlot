@@ -42,6 +42,8 @@ interface GraphContextType {
     isFullscreen: boolean;
     setIsFullscreen: (fullscreen: boolean) => void;
     toggleFullscreen: () => void;
+    mobileTab: 'graph' | 'expressions';
+    setMobileTab: (tab: 'graph' | 'expressions') => void;
     addEquation: (expression: string) => void;
     removeEquation: (id: string) => void;
     updateEquation: (id: string, expression: string) => void;
@@ -97,6 +99,7 @@ export function GraphProvider({
     const [viewport, setViewportState] = useState<Viewport>(startingViewport);
     const viewportRef = useRef<Viewport>(startingViewport);
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [mobileTab, setMobileTab] = useState<'graph' | 'expressions'>('graph');
 
     const toggleFullscreen = useCallback(() => {
         setIsFullscreen((prev) => !prev);
@@ -343,6 +346,8 @@ export function GraphProvider({
                 isFullscreen,
                 setIsFullscreen,
                 toggleFullscreen,
+                mobileTab,
+                setMobileTab,
                 addEquation,
                 removeEquation,
                 updateEquation,

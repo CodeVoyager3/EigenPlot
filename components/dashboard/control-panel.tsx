@@ -40,6 +40,8 @@ export function ControlPanel() {
     const {
         equations,
         isFullscreen,
+        mobileTab,
+        setMobileTab,
         addEquation,
         removeEquation,
         updateEquation,
@@ -201,12 +203,42 @@ export function ControlPanel() {
             aria-label="Expressions and AI prompt panel"
             aria-hidden={isFullscreen || undefined}
             className={cn(
-                'relative z-20 flex h-full shrink-0 flex-col overflow-hidden border-r border-[#e5e8ef] bg-[#fafbfd] transition-all duration-200 ease-out motion-reduce:transition-none',
+                'relative z-20 flex min-h-0 shrink-0 flex-col overflow-hidden border-[#e5e8ef] bg-[#fafbfd] transition-all duration-200 ease-out motion-reduce:transition-none lg:h-full lg:border-r',
                 isFullscreen
-                    ? 'w-0 border-r-0 opacity-0 pointer-events-none'
-                    : 'w-84 sm:w-96 md:w-[400px]'
+                    ? 'hidden w-0 border-r-0 opacity-0 pointer-events-none lg:flex'
+                    : mobileTab === 'expressions'
+                      ? 'flex flex-1 w-full lg:flex-none lg:w-[400px]'
+                      : 'hidden lg:flex lg:w-[400px]'
             )}
         >
+            {/* Mobile Graph / Expressions Switcher (< lg) */}
+            <div className="flex shrink-0 items-center justify-center border-b border-[#e5e8ef] bg-white px-3 py-2 lg:hidden">
+                <div
+                    role="tablist"
+                    aria-label="Studio view"
+                    className="grid w-full max-w-xs grid-cols-2 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] p-1"
+                >
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mobileTab === 'expressions'}
+                        onClick={() => setMobileTab('expressions')}
+                        className="h-8 rounded-full bg-[#0a0a0a] text-xs font-medium text-white"
+                    >
+                        Expressions ({equations.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mobileTab === 'graph'}
+                        onClick={() => setMobileTab('graph')}
+                        className="h-8 rounded-full text-xs font-medium text-[#4b5563]"
+                    >
+                        Graph
+                    </button>
+                </div>
+            </div>
+
             {/* Attached Header */}
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#e5e8ef] bg-white px-4">
                 <div className="flex items-center gap-2">

@@ -205,15 +205,15 @@ export function ScientificKeypad({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onInsert(key)}
                 className={cn(
-                  'flex h-9 cursor-pointer items-center justify-center rounded-lg border text-xs font-medium transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex h-11 cursor-pointer items-center justify-center rounded-lg border text-sm font-medium transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c] lg:h-9 lg:text-xs',
                   key.variant === 'accent' &&
-                    'border-primary/25 bg-primary/10 font-mono text-primary hover:bg-primary/15',
+                    'border-[#b9cbe8] bg-[#eef4fc] font-mono text-[#3b588c] hover:bg-[#dce8fa]',
                   key.variant === 'operator' &&
-                    'border-border/80 bg-muted font-mono text-sm text-foreground hover:bg-muted/80',
+                    'border-[#e5e8ef] bg-[#f7f9fc] font-mono text-sm text-[#0a0a0a] hover:bg-[#eef1f6]',
                   key.variant === 'muted' &&
-                    'border-border/60 bg-muted/40 font-mono text-foreground hover:bg-muted',
+                    'border-[#e5e8ef] bg-[#fafbfd] font-mono text-[#0a0a0a] hover:bg-[#f1f5f9]',
                   !key.variant &&
-                    'border-border/70 bg-background font-mono text-sm text-foreground hover:bg-muted/60'
+                    'border-[#e5e8ef] bg-white font-mono text-sm text-[#0a0a0a] hover:bg-[#f7f9fc]'
                 )}
               >
                 {key.label}

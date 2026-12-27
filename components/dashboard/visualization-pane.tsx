@@ -31,6 +31,8 @@ export function VisualizationPane() {
         isFullscreen,
         setIsFullscreen,
         toggleFullscreen,
+        mobileTab,
+        setMobileTab,
         zoom,
         setViewport,
     } = useGraph();
@@ -107,52 +109,89 @@ export function VisualizationPane() {
     };
 
     return (
-        <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-white">
+        <div
+            className={cn(
+                'relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white lg:flex lg:h-full',
+                !isFullscreen && mobileTab === 'expressions' ? 'hidden lg:flex' : 'flex'
+            )}
+        >
+            {/* Mobile Graph / Expressions Switcher (< lg) */}
+            {!isFullscreen && (
+                <div className="flex shrink-0 items-center justify-center border-b border-[#e5e8ef] bg-white px-3 py-2 lg:hidden">
+                    <div
+                        role="tablist"
+                        aria-label="Studio view"
+                        className="grid w-full max-w-xs grid-cols-2 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] p-1"
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={mobileTab === 'expressions'}
+                            onClick={() => setMobileTab('expressions')}
+                            className="h-8 rounded-full text-xs font-medium text-[#4b5563]"
+                        >
+                            Expressions ({equations.length})
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={mobileTab === 'graph'}
+                            onClick={() => setMobileTab('graph')}
+                            className="h-8 rounded-full bg-[#0a0a0a] text-xs font-medium text-white"
+                        >
+                            Graph
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Top Bar (shown in normal mode; in fullscreen, floating controls appear inside the canvas) */}
             {!isFullscreen && (
-                <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#e5e8ef] bg-white px-4 sm:px-5">
+                <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#e5e8ef] bg-white px-3 sm:h-14 sm:gap-3 sm:px-5">
                     {/* Viewport Presets & Live Bounds */}
-                    <div className="hidden min-w-0 items-center gap-1.5 xl:flex">
+                    <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
                         {VIEWPORT_PRESETS.map((preset) => (
                             <button
                                 key={preset.label}
                                 type="button"
                                 onClick={() => setViewport(preset.vp)}
-                                className="shrink-0 cursor-pointer rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-3 py-1 text-xs font-medium text-[#4b5563] transition-colors hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a]"
+                                className="shrink-0 cursor-pointer rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2.5 py-1 text-[11px] font-medium text-[#4b5563] transition-colors hover:border-[#3b588c] hover:bg-[#eef4fc] hover:text-[#0a0a0a] sm:px-3 sm:text-xs"
                             >
                                 {preset.label}
                             </button>
                         ))}
-                        <span className="ml-2 truncate font-mono text-[11px] tabular-nums text-[#8a94a6]">
+                        <span className="ml-2 hidden truncate font-mono text-[11px] tabular-nums text-[#8a94a6] xl:inline">
                             [{viewport.xMin.toFixed(1)}, {viewport.xMax.toFixed(1)}] × [
                             {viewport.yMin.toFixed(1)}, {viewport.yMax.toFixed(1)}]
                         </span>
                     </div>
 
-                    <div className="ml-auto flex shrink-0 items-center gap-2">
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
+                            aria-label={copied ? 'Share link copied' : 'Copy share link'}
                             onClick={() => void handleShare()}
-                            className="h-8 cursor-pointer gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc]"
+                            className="h-8 cursor-pointer gap-1.5 rounded-full border-[#e5e8ef] bg-white px-2.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc] sm:px-3.5"
                         >
                             {copied ? (
                                 <Check className="h-3.5 w-3.5 text-[#3b588c]" aria-hidden="true" />
                             ) : (
                                 <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
                             )}
-                            <span>{copied ? 'Copied!' : 'Share'}</span>
+                            <span className="hidden sm:inline">{copied ? 'Copied!' : 'Share'}</span>
                         </Button>
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
+                            aria-label="Export graph as PNG"
                             onClick={handleExportPng}
-                            className="h-8 cursor-pointer gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc]"
+                            className="h-8 cursor-pointer gap-1.5 rounded-full border-[#e5e8ef] bg-white px-2.5 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc] sm:px-3.5"
                         >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Export</span>
+                            <span className="hidden sm:inline">Export</span>
                         </Button>
                         <Button
                             type="button"
@@ -160,7 +199,7 @@ export function VisualizationPane() {
                             onClick={toggleFullscreen}
                             aria-label="Enter fullscreen graph"
                             title="Fullscreen graph (F)"
-                            className="h-8 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-3.5 text-xs font-medium text-white hover:bg-[#3b588c]"
+                            className="h-8 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-2.5 text-xs font-medium text-white hover:bg-[#3b588c] sm:px-3.5"
                         >
                             <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span className="hidden sm:inline">Fullscreen</span>
@@ -267,9 +306,14 @@ export function VisualizationPane() {
                     </div>
 
                     {/* Bottom Hint */}
-                    <div className="pointer-events-none absolute bottom-3 left-0 right-0 text-center">
+                    <div className="pointer-events-none absolute bottom-3 left-0 right-0 px-3 text-center">
                         <span className="font-mono text-[10px] text-[#8a94a6]">
-                            Drag to pan · Scroll to zoom · Click dots to pin coordinates
+                            <span className="hidden sm:inline">
+                                Drag to pan · Scroll to zoom · Click dots to pin coordinates
+                            </span>
+                            <span className="sm:hidden">
+                                Drag to pan · Pinch to zoom · Tap dots to pin
+                            </span>
                         </span>
                     </div>
                 </div>
