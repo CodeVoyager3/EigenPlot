@@ -7,7 +7,7 @@
 
 .rc-hero {
   --rc-font: BlinkMacSystemFont, -apple-system, system-ui, "SF Pro Display", "Inter Display Web", sans-serif;
-  --rc-muted: rgba(255, 255, 255, 0.64);
+  --rc-muted: rgba(255, 255, 255, 0.86);
   --rc-out: cubic-bezier(0.16, 1, 0.3, 1);
   --rc-in: cubic-bezier(0.7, 0, 0.84, 0);
 
@@ -77,11 +77,11 @@
   position: absolute;
   z-index: 1;
   left: 50%;
-  top: 52%;
-  width: clamp(220px, 24vw, 350px);
-  height: clamp(220px, 24vw, 350px);
-  margin-left: calc(clamp(220px, 24vw, 350px) / -2);
-  margin-top: calc(clamp(220px, 24vw, 350px) / -2);
+  top: 41%;
+  width: clamp(170px, 18vw, 270px);
+  height: clamp(170px, 18vw, 270px);
+  margin-left: calc(clamp(170px, 18vw, 270px) / -2);
+  margin-top: calc(clamp(170px, 18vw, 270px) / -2);
   color: #ffffff;
   opacity: 0.14;
   overflow: visible;
@@ -108,8 +108,8 @@
     180deg,
     rgba(24, 38, 64, 0.22) 0%,
     transparent 26%,
-    transparent 58%,
-    rgba(24, 38, 64, 0.36) 100%
+    transparent 44%,
+    rgba(20, 32, 56, 0.62) 100%
   );
 }
 
@@ -252,41 +252,6 @@
   background: rgba(255, 255, 255, 0.88);
 }
 
-.rc-hero .rc-glass {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.16),
-    rgba(255, 255, 255, 0.065) 48%,
-    rgba(255, 255, 255, 0.05)
-  );
-  box-shadow:
-    inset 0.6px 0.6px 0.3px rgba(203, 226, 255, 0.92),
-    inset -0.6px -0.6px 0.3px rgba(203, 226, 255, 0.66);
-}
-
-.rc-hero .rc-glass::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: #fff;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.rc-hero .rc-glass:hover::before {
-  opacity: 0.12;
-}
-
-.rc-hero .rc-glass span {
-  position: relative;
-  background: linear-gradient(90deg, #fff 16%, rgba(255, 255, 255, 0.78));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 /* ---------- dropdown ----------
    The pane itself (refraction, tint, rim) is drawn by the WebGL shader; this is only its content. */
 .rc-hero .rc-menu {
@@ -400,17 +365,6 @@
   padding-bottom: 28px;
 }
 
-.rc-hero .rc-cover-kicker {
-  display: inline-block;
-  margin-bottom: 14px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.72);
-  animation: rc-rise 1s var(--rc-out) backwards;
-  animation-delay: 0.35s;
-}
-
 .rc-hero .rc-h1 {
   margin: 0;
   font-size: clamp(44px, 5.4vw, 76px);
@@ -425,8 +379,8 @@
 
 .rc-hero .rc-h1 .rc-w {
   display: inline-block;
-  animation: rc-rise 1.2s var(--rc-out) backwards;
-  animation-delay: calc(var(--i) * 75ms + 0.45s);
+  animation: rc-rise 0.7s var(--rc-out) backwards;
+  animation-delay: calc(var(--i) * 40ms);
 }
 
 .rc-hero .rc-h1 .rc-m {
@@ -434,45 +388,110 @@
 }
 
 .rc-hero .rc-side {
-  max-width: 400px;
+  width: min(100%, 440px);
   flex-shrink: 0;
+}
+
+/* ---------- "describe a graph" box ---------- */
+.rc-hero .rc-ask {
+  display: flex;
+  align-items: center;
+  height: 54px;
+  margin-top: 20px;
+  padding-right: 5px;
+  border-radius: 14px;
+  background: #fff;
+  color: #0a0a0a;
+}
+
+.rc-hero .rc-ask:focus-within {
+  outline: 3px solid #f7b09c;
+  outline-offset: 2px;
+}
+
+.rc-hero .rc-ask input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 18px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.rc-hero .rc-ask input::placeholder {
+  color: #5b6577;
+}
+
+.rc-hero .rc-ask button {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: #0a0a0a;
+  color: #fff;
+  font-size: 15px;
+}
+
+.rc-hero .rc-ask button:hover {
+  background: #3b588c;
+}
+
+.rc-hero .rc-ask button:focus-visible {
+  outline: 2px solid #3b588c;
+  outline-offset: 2px;
+}
+
+.rc-hero .rc-try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-hero .rc-try a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 10px;
+  background: rgba(20, 32, 56, 0.42);
+  font-size: 14px;
+}
+
+.rc-hero .rc-try a:hover {
+  background: rgba(20, 32, 56, 0.7);
+}
+
+.rc-hero .rc-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 8px;
+  font-size: 15px;
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+  text-decoration-color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.rc-hero .rc-small-only {
+  display: none;
 }
 
 .rc-hero .rc-side p {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.55;
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.86);
-  animation: rc-rise 1.1s var(--rc-out) backwards;
-  animation-delay: 0.82s;
-}
-
-.rc-hero .rc-cta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 22px;
-}
-
-.rc-hero .rc-cta > * {
-  animation: rc-rise 1.1s var(--rc-out) backwards;
-  animation-delay: calc(var(--i) * 80ms + 1.02s);
-}
-
-.rc-hero .rc-cover-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.72);
-  animation: rc-rise 1s var(--rc-out) backwards;
-  animation-delay: 1.15s;
+  color: #fff;
+  animation: rc-rise 0.7s var(--rc-out) backwards;
+  animation-delay: 0.2s;
 }
 
 .rc-hero .rc-logo,
@@ -480,7 +499,7 @@
 .rc-hero .rc-item > a,
 .rc-hero .rc-account > * {
   animation: rc-drop 1s var(--rc-out) backwards;
-  animation-delay: calc(var(--i) * 55ms + 0.2s);
+  animation-delay: calc(var(--i) * 30ms);
 }
 
 @keyframes rc-settle {
@@ -520,6 +539,11 @@
 
 /* ---------- small screens ---------- */
 @media (max-width: 980px) {
+  /* It would sit behind the headline here, and the bar already shows it */
+  .rc-hero .rc-mark {
+    display: none;
+  }
+
   .rc-hero .rc-nav-wrap {
     padding: 14px 20px 0;
   }
@@ -540,11 +564,8 @@
     align-items: stretch;
     gap: 0;
     border-radius: 20px;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  }
-
-  .rc-hero.rc-no-gl .rc-links {
-    background: rgba(30, 40, 62, 0.85);
+    /* The WebGL glass is painted behind the headline, so the menu needs its own surface */
+    background: rgba(20, 30, 52, 0.96);
   }
 
   .rc-hero .rc-nav.show .rc-links {
@@ -593,6 +614,10 @@
     display: none;
   }
 
+  .rc-hero .rc-small-only {
+    display: flex;
+  }
+
   .rc-hero .rc-burger {
     display: grid;
     place-items: center;
@@ -637,13 +662,8 @@
     line-height: 1.02;
   }
 
-  .rc-hero .rc-cover-foot {
-    flex-wrap: wrap;
-    gap: 8px 16px;
-  }
-
   .rc-hero .rc-side {
-    max-width: 420px;
+    width: min(100%, 480px);
   }
 }
 
@@ -656,7 +676,6 @@
     transition-duration: 0.01ms !important;
   }
 }
-
 
 /* =========================================================
    Shared Editorial Landing Page System (.rc-page)
@@ -671,7 +690,7 @@
   --rc-surface-blue: #eef4fc;
   --rc-ink: #0a0a0a;
   --rc-ink-soft: #4b5563;
-  --rc-ink-muted: #8a94a6;
+  --rc-ink-muted: #5b6577;
   --rc-line: #e5e8ef;
   --rc-sky-deep: #3b588c;
   --rc-sky: #4f73b3;
@@ -713,40 +732,6 @@
   margin: 0 auto;
 }
 
-/* Top & bottom editorial micro-metadata bars (matching brand guidelines sheet) */
-.rc-meta-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 18px;
-  margin-bottom: 44px;
-  border-bottom: 1px solid var(--rc-line);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--rc-ink-muted);
-}
-
-.rc-foot-rule {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-  margin-top: 56px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--rc-ink-muted);
-}
-
-.rc-foot-rule::before {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--rc-line);
-}
-
 /* Crisp light/regular display headings with hero-blue gradient accent */
 .rc-heading {
   font-size: clamp(34px, 4.2vw, 54px);
@@ -758,27 +743,18 @@
 }
 
 .rc-heading-accent {
-  background: linear-gradient(90deg, var(--rc-sky-deep) 0%, var(--rc-sky) 55%, var(--rc-sky-light) 100%);
+  background: linear-gradient(90deg, var(--rc-sky-deep), var(--rc-sky));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .rc-sub {
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.6;
   font-weight: 400;
   color: var(--rc-ink-soft);
   text-wrap: pretty;
-}
-
-/* Gradient bar swatch motif from brand guidelines */
-.rc-swatch-bar {
-  display: inline-block;
-  width: 96px;
-  height: 18px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #dce8fa 0%, var(--rc-sky-light) 48%, var(--rc-sky-deep) 100%);
 }
 
 /* Sharp editorial action buttons */
@@ -787,8 +763,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 20px;
+  height: 44px;
+  padding: 0 22px;
   border-radius: 99px;
   font-size: 14px;
   font-weight: 500;
@@ -859,37 +835,6 @@
 
 .rc-grid-cell:hover::after {
   opacity: 1;
-}
-
-/* Editorial tab strip */
-.rc-tab-strip {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid var(--rc-line);
-  border-radius: 99px;
-  background: var(--rc-surface);
-}
-
-.rc-tab-btn {
-  height: 34px;
-  padding: 0 16px;
-  border-radius: 99px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--rc-ink-soft);
-  transition: background-color 0.2s var(--rc-out), color 0.16s;
-  cursor: pointer;
-}
-
-.rc-tab-btn:hover {
-  color: var(--rc-ink);
-}
-
-.rc-tab-btn[data-active="true"] {
-  background: #0a0a0a;
-  color: #ffffff;
 }
 
 /* Footer with visible hero flowers & high-contrast dark scrim for front text */

@@ -3,10 +3,11 @@
 import React, { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { SignedIn, SignedOut, UserButton } from '@clerk/nextjs'
+import { useAuth, UserButton } from '@clerk/nextjs'
 import { EigenMark } from '@/components/logo'
 import { FlipText } from '@/components/block/flip-text'
-import { HeroGraphPreview } from '@/components/landing/hero-graph-preview'
+import { HeroPrompt } from '@/components/landing/hero-prompt'
+import { useHydrated } from '@/hooks/use-hydrated'
 import './runcycle-hero.css'
 
 const cssIdx = (i: number): React.CSSProperties =>
@@ -120,13 +121,15 @@ interface Uniforms {
 }
 
 export default function HeroSection() {
+  // Signed-out links are in the first paint; they do not wait for Clerk's script
+  const { isSignedIn } = useAuth()
+  const signedIn = useHydrated() && isSignedIn === true
   const heroRef = useRef<HTMLElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const markRef = useRef<SVGSVGElement | null>(null)
   const navRef = useRef<HTMLElement | null>(null)
   const linksRef = useRef<HTMLDivElement | null>(null)
   const burgerRef = useRef<HTMLButtonElement | null>(null)
-  const resourcesRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const hero = heroRef.current
@@ -158,7 +161,6 @@ export default function HeroSection() {
     /* ================= dropdowns ================= */
     let openItem: HTMLElement | null = null
     let leaveTimer = 0
-    let introMenuTimer = 0
     const menuItems = Array.from(hero.querySelectorAll<HTMLElement>('.rc-has-menu'))
     const desk = () => window.innerWidth > 980
     const isMouse = (e: PointerEvent) => e.pointerType === 'mouse' && desk()
@@ -255,14 +257,6 @@ export default function HeroSection() {
         if (desk()) setOpen(null)
       })
     })
-
-    if (desk() && resourcesRef.current) {
-      introMenuTimer = window.setTimeout(() => {
-        if (!openItem && resourcesRef.current && desk()) {
-          setOpen(resourcesRef.current)
-        }
-      }, calm.matches ? 0 : 2100)
-    }
 
     addListener(burger, 'click', () => {
       const on = nav.classList.toggle('show')
@@ -965,7 +959,6 @@ export default function HeroSection() {
       img.onload = null
       window.cancelAnimationFrame(playing)
       window.clearTimeout(leaveTimer)
-      window.clearTimeout(introMenuTimer)
       ro.disconnect()
       io.disconnect()
       calm.removeEventListener('change', onCalmChange)
@@ -975,8 +968,7 @@ export default function HeroSection() {
   }, [])
 
   return (
-    <>
-      <section ref={heroRef} className="rc-hero" aria-labelledby="hero-heading">
+    <section ref={heroRef} className="rc-hero" aria-labelledby="hero-heading">
         <div className="rc-scene" aria-hidden="true">
           <canvas ref={canvasRef} />
         </div>
@@ -991,107 +983,63 @@ export default function HeroSection() {
             </Link>
 
             <div ref={linksRef} className="rc-links" id="rc-links">
+              <div className="rc-item">
+                <Link href="/calculator" style={cssIdx(1)}>
+                  <span className="rc-line">Calculator</span>
+                </Link>
+              </div>
               <div className="rc-item rc-has-menu">
                 <button
                   type="button"
                   aria-expanded="false"
-                  aria-controls="rc-features-menu"
-                  style={cssIdx(1)}
-                >
-                  Features
-                  <svg className="rc-chev" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M4 6l4 4 4-4" />
-                  </svg>
-                </button>
-                <ul className="rc-menu" id="rc-features-menu">
-                  <li className="rc-hl" role="presentation" />
-                  <li style={cssIdx(0)}>
-                    <Link href="#features">Core Engine</Link>
-                  </li>
-                  <li style={cssIdx(1)}>
-                    <Link href="#ai">AI Capabilities</Link>
-                  </li>
-                  <li style={cssIdx(2)}>
-                    <Link href="/calculator">Graphing Studio</Link>
-                  </li>
-                  <li style={cssIdx(3)}>
-                    <Link href="/dashboard">Dashboard</Link>
-                  </li>
-                </ul>
-              </div>
-
-              <div ref={resourcesRef} className="rc-item rc-has-menu">
-                <button
-                  type="button"
-                  aria-expanded="false"
-                  aria-controls="rc-resources-menu"
+                  aria-controls="rc-explore-menu"
                   style={cssIdx(2)}
                 >
-                  Resources
+                  Explore
                   <svg className="rc-chev" viewBox="0 0 16 16" aria-hidden="true">
                     <path d="M4 6l4 4 4-4" />
                   </svg>
                 </button>
-                <ul className="rc-menu" id="rc-resources-menu">
-                  <li className="rc-hl" role="presentation" />
+                <ul className="rc-menu" id="rc-explore-menu">
+                  <li className="rc-hl" aria-hidden="true" />
                   <li style={cssIdx(0)}>
-                    <Link href="#preview">Live Preview</Link>
+                    <Link href="#examples">Live examples</Link>
                   </li>
                   <li style={cssIdx(1)}>
-                    <Link href="#features">Implicit Plotting</Link>
-                  </li>
-                  <li style={cssIdx(2)}>
-                    <Link href="#features">Vector Fields</Link>
-                  </li>
-                  <li style={cssIdx(3)}>
-                    <Link href="#pricing">Pricing</Link>
+                    <Link href="#features">Features</Link>
                   </li>
                 </ul>
               </div>
-
-              <div className="rc-item rc-has-menu">
-                <button
-                  type="button"
-                  aria-expanded="false"
-                  aria-controls="rc-workspace-menu"
-                  style={cssIdx(3)}
-                >
-                  Workspace
-                  <svg className="rc-chev" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M4 6l4 4 4-4" />
-                  </svg>
-                </button>
-                <ul className="rc-menu" id="rc-workspace-menu">
-                  <li className="rc-hl" role="presentation" />
-                  <li style={cssIdx(0)}>
-                    <Link href="/dashboard">Projects</Link>
-                  </li>
-                  <li style={cssIdx(1)}>
-                    <Link href="/calculator">Calculator</Link>
-                  </li>
-                  <li style={cssIdx(2)}>
-                    <Link href="/signup">Create Account</Link>
-                  </li>
-                </ul>
-              </div>
-
               <div className="rc-item">
-                <Link href="#pricing" style={cssIdx(4)}>
+                <Link href="#pricing" style={cssIdx(3)}>
                   <span className="rc-line">Pricing</span>
                 </Link>
               </div>
+              <div className="rc-item">
+                <Link href="/dashboard" style={cssIdx(4)}>
+                  <span className="rc-line">My graphs</span>
+                </Link>
+              </div>
+              {/* The bar hides this link on small screens, so the menu has to offer it */}
+              {!signedIn && (
+                <div className="rc-item rc-small-only">
+                  <Link href="/login">Sign in</Link>
+                </div>
+              )}
             </div>
 
             <div className="rc-account">
-              <SignedOut>
+              {!signedIn && (
+              <>
                 <Link href="/login" className="rc-line" style={cssIdx(5)}>
                   Sign in
                 </Link>
-                <Link href="/calculator" className="rc-btn rc-solid" style={cssIdx(6)}>
-                  Get started
+                <Link href="/signup" className="rc-btn rc-solid" style={cssIdx(6)}>
+                  Sign up free
                 </Link>
-              </SignedOut>
-              <SignedIn>
+              </>
+              )}
+              {signedIn && (
                 <UserButton
                   appearance={{
                     elements: {
@@ -1099,7 +1047,7 @@ export default function HeroSection() {
                     },
                   }}
                 />
-              </SignedIn>
+              )}
               <button
                 ref={burgerRef}
                 type="button"
@@ -1122,9 +1070,6 @@ export default function HeroSection() {
           <div className="rc-cover-inner">
             <div className="rc-cover-grid">
               <div>
-                <span className="rc-cover-kicker">
-                  00 / EigenPlot Graphing Engine
-                </span>
                 <h1
                   id="hero-heading"
                   className="rc-h1"
@@ -1157,75 +1102,18 @@ export default function HeroSection() {
 
               <div className="rc-side">
                 <p>
-                  EigenPlot pairs a C++20 WebAssembly engine with AI symbolic
-                  input, so you spend less time wiring equations and more on
-                  discovery.
+                  Type an equation or describe it in plain words. EigenPlot draws it, finds where
+                  it crosses, and keeps up while you zoom.
                 </p>
-                <div className="rc-cta">
-                  <Link href="/calculator" className="rc-btn rc-solid" style={cssIdx(0)}>
-                    <span>Open Calculator</span>
-                    <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-                  </Link>
-                  <Link href="/dashboard" className="rc-btn rc-glass" style={cssIdx(1)}>
-                    <span>Go to Dashboard</span>
-                  </Link>
-                </div>
+                <HeroPrompt />
+                <Link href="/calculator" className="rc-open">
+                  <span>Or open the blank calculator</span>
+                  <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                </Link>
               </div>
-            </div>
-
-            <div className="rc-cover-foot">
-              <span>C++20 WebAssembly · SIMD128 · AI Symbolic Input</span>
-              <Link href="#preview" className="rc-line">
-                Explore interactive canvas →
-              </Link>
             </div>
           </div>
         </div>
       </section>
-
-      <main id="main-content" className="relative bg-white">
-        <section
-          id="preview"
-          aria-label="Interactive EigenPlot Graph Preview"
-          className="rc-section"
-        >
-          <div className="rc-container">
-            <div className="rc-meta-bar">
-              <span>EigenPlot / Interactive Canvas</span>
-              <span className="hidden sm:inline">WASM + SIMD128 Engine</span>
-              <span>01</span>
-            </div>
-
-            <div className="grid gap-8 md:grid-cols-12 md:items-end">
-              <div className="md:col-span-6">
-                <h2 className="rc-heading">
-                  Interactive{' '}
-                  <span className="rc-heading-accent">Canvas</span>
-                </h2>
-              </div>
-              <div className="md:col-span-6 md:border-l md:border-[#e5e8ef] md:pl-8">
-                <p className="rc-sub">
-                  Toggle expressions or sweep the frequency slider to preview
-                  real-time harmonic rendering directly on the coordinate plane.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[11px] font-medium text-[#8a94a6]">
-                  <span>Explicit y = f(x)</span>
-                  <span>Implicit F(x,y) = 0</span>
-                  <span>60fps Rendering</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-12">
-              <HeroGraphPreview />
-            </div>
-
-            <div className="rc-foot-rule">
-              <span>Interactive Canvas</span>
-            </div>
-          </div>
-        </section>
-      </main>
-    </>
   )
 }

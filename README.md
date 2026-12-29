@@ -44,9 +44,9 @@ The interface follows a unified **pure-light Swiss-editorial** design system anc
 ### How the Engine &amp; AI Pipeline Work
 
 1. **Natural-Language → Equation Pipeline (`app/dashboard/ai-plot-action.ts`, `ml/`)**
-   - **Tier 1 (Hugging Face + Render ONNX Service)** — Loads dynamic **INT8-quantized Flan-T5-Small ONNX** weights (~80 MB) from **Hugging Face Hub** (`MODEL_REPO`) and serves `POST /translate` via FastAPI + pure `onnxruntime` on Render Free Tier (no PyTorch at inference time, fits cleanly inside 512 MB RAM).
-   - **Tier 2 (Groq LLM Fallback)** — Falls back to Groq (`GROQ_API_KEY`) with strict JSON grammar enforcement when the self-hosted service is cold-starting or unset.
-   - **Tier 3 (Local Semantic Parser)** — Zero-latency deterministic intent matcher for common curves and direct formula pass-through.
+   - **Tier 1 (Built-in translator, `lib/math-language.ts`)** — Runs in the browser in well under a millisecond with no network. It answers only when every number and meaningful word is understood, and otherwise passes the prompt on. `npm run test:language` scores it.
+   - **Tier 2 (Hugging Face + Render ONNX Service)** — Loads dynamic **INT8-quantized Flan-T5-Small ONNX** weights (~80 MB) from **Hugging Face Hub** (`MODEL_REPO`) and serves `POST /translate` via FastAPI + pure `onnxruntime` on Render Free Tier (no PyTorch at inference time, fits cleanly inside 512 MB RAM).
+   - **Tier 3 (Groq LLM)** — Asked as well when the self-hosted service has not answered within 0.9 s or is unset (`GROQ_API_KEY`). The first valid answer wins, results are checked before use, and repeats are cached in memory.
    - **Optional Prompt Cache (`ml/supabase/prompt_cache.sql`)** — Caches repeated natural-language prompts in Supabase.
 
 2. **C++20 WebAssembly SIMD128 Engine (`engine/src/`)**
@@ -56,9 +56,10 @@ The interface follows a unified **pure-light Swiss-editorial** design system anc
    - **`vector_field.cpp`** — Dormand–Prince **RK45** adaptive integrator for 1D ODE slope fields and 2D autonomous vector field streamlines.
    - **`wasm_api.cpp`** — Flat C ABI exposing reusable `g_vertex_buffer` and `g_feature_points` Float32 arenas with zero `embind` copy overhead.
 
-3. **Zero-Copy Canvas Renderer &amp; Persistence**
-   - **`lib/wasm-engine.ts` + `components/graph/graph-canvas.tsx`** — Reads pre-clipped `(px, py)` screen-space line segments directly from WASM linear memory (`HEAPF32.subarray(...)`) inside a `requestAnimationFrame` loop driven by a mutable `viewportRef` (falling back automatically to `mathjs` + JS Marching Squares if `.wasm` isn't built).
-   - **PostgreSQL + Prisma 7 (`@prisma/adapter-pg`, `lib/db.ts`)** — Persists `Project` viewport bounds (`data` JSON) and cascading `Equation` rows with explicit `sslmode=verify-full` normalization.
+3. **Canvas renderer and saving**
+   - **`lib/graph-engine.ts`, `lib/graph-renderer.ts`, `components/graph/graph-canvas.tsx`** — One entry point for every graph on the site. Curves are sampled at full quality while moving; sampling gets coarser only if a frame misses its time budget. `mathjs` is downloaded only when WebAssembly is unavailable or a function needs it.
+   - **`hooks/use-autosave.ts` → `PATCH /api/projects/[id]/state`** — Saves the difference between the screen and what the server last confirmed. It retries, flushes when the tab closes, and keeps unsent edits in the browser until they arrive. The route checks ownership on every write.
+   - **PostgreSQL + Prisma 7** — `Project.data` holds the view and slider values; `Equation` rows hold the expressions.
 
 ---
 
@@ -67,10 +68,10 @@ The interface follows a unified **pure-light Swiss-editorial** design system anc
 | Area | Highlights |
 | --- | --- |
 | **Graphing Engine** | Explicit curves, implicit quadtree relations, polar curves, 1D ODE slope fields, 2D RK45 vector fields, 1:1 aspect ratio, real-time root/extremum/intersection dots with hover & pin tooltips. |
-| **Interactive Studio** | Cursor-aware **Scientific Keypad** (`123`, `Trig`, `Log & Misc`), AI prompt bar with quick preset chips, viewport presets (`10×10`, `Trig 2π`, `Unit`, `50×50`), fullscreen mode (`F` / `Esc`), compressed URL state sharing, and high-res PNG export. |
-| **Projects Dashboard** | Pure-light editorial workspace with **Overview / List / Table** views, `⌘K` / `/` instant search, status filters, sortable columns, KPI hairline strip, create/rename/delete dialogs, and an overlay-expanding sidebar rail that never clips the canvas. |
-| **Landing Experience** | Full-viewport **WebGL swaying blossom hero** (`144×60` wind mesh, spring-driven flowers, tumbling petals), real-time Snell's-law liquid glass dropdown shader, geometric `EigenMark` watermark, interactive SVG curve preview, and Swiss-editorial feature/AI/pricing sections. |
-| **Accessibility** | Full keyboard navigation across hero dropdowns, dashboard search, and fullscreen controls; `prefers-reduced-motion` respected across WebGL, CSS, and Motion animations. |
+| **Studio** | Graph and expressions side by side on wide screens and together on phones; math keypad, sliders for free letters, undo/redo, messages that say what is wrong with an equation, pinned points, share links and PNG download. |
+| **My graphs** | Thumbnails drawn by the real engine, search by name or equation, starter graphs, rename / duplicate / delete. |
+| **Landing page** | WebGL blossom hero with a box that graphs what you type, and live examples drawn by the calculator's own engine. |
+| **Accessibility** | The graph works from the keyboard: arrows pan, `+` / `-` zoom, `0` resets, `N` / `P` step through and read out points of interest, `Enter` pins one. No axe-core violations on any page from 320 px to desktop. `prefers-reduced-motion` is respected. |
 
 ---
 
@@ -100,26 +101,21 @@ eigenplot/
 │   ├── sso-callback/page.tsx           # OAuth callback handler
 │   └── dashboard/
 │       ├── page.tsx                    # Projects workspace (guarded DB query)
-│       ├── actions.ts                  # Create, rename, delete project actions
-│       ├── ai-plot-action.ts           # 3-tier AI expression compiler (ONNX → Groq → Local)
-│       └── [projectId]/
-│           ├── page.tsx                # Project graphing workspace
-│           └── actions.ts              # Equation, color, visibility & viewport persistence
+│       ├── actions.ts                  # Create, duplicate, rename, delete project actions
+│       ├── ai-plot-action.ts           # Sentence → equation (built-in → ONNX → Groq)
+│       └── [projectId]/page.tsx        # Project graphing workspace
 ├── components/
 │   ├── hero-section.tsx                # WebGL blossom scene & liquid glass nav
 │   ├── runcycle-hero.css               # Scoped hero + Swiss-editorial landing tokens
 │   ├── logo.tsx                        # Geometric EigenMark SVG monogram & FlipText wordmark
-│   ├── features.tsx                    # 02 · Core Engine hairline grid
-│   ├── content.tsx                     # 03 · AI Capabilities tab showcase
-│   ├── pricing.tsx                     # 04 · Three-tier editorial plans
+│   ├── features.tsx                    # Feature list
+│   ├── pricing.tsx                     # Plans
 │   ├── footer.tsx                      # Blossom-backed high-contrast footer
-│   ├── landing/hero-graph-preview.tsx  # 01 · Interactive SVG curve preview
+│   ├── landing/                        # Hero prompt box & live engine examples
 │   ├── dashboard/
-│   │   ├── sidebar.tsx                 # Fixed rail with overlay hover expansion
-│   │   ├── projects-client.tsx         # Overview / List / Table views & CRUD modals
-│   │   ├── control-panel.tsx           # Expressions list, AI prompt bar & preset chips
-│   │   ├── scientific-keypad.tsx       # Cursor-aware scientific calculator keypad
-│   │   └── visualization-pane.tsx      # Viewport presets, Share, Export & Fullscreen
+│   │   ├── sidebar.tsx                 # Desktop navigation & mobile menu
+│   │   └── projects-client.tsx         # My graphs: thumbnails, search, starters
+│   ├── studio/                         # Studio layout, expression list, keypad, sliders, save status
 │   └── graph/graph-canvas.tsx          # Zero-copy WASM + rAF canvas renderer
 ├── docs/
 │   └── architecture.svg                # System architecture diagram
@@ -200,7 +196,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## WebAssembly Engine
 
-EigenPlot works out of the box using its `mathjs` fallback. To compile the native C++20 SIMD128 engine:
+The compiled engine is committed in `lib/wasm/`, so nothing extra is needed to run or deploy the app. After changing `engine/src/`, rebuild it and commit both output files:
 
 1. Install and activate the [Emscripten SDK (`emsdk`)](https://emscripten.org/docs/getting_started/downloads.html).
 2. Run:
@@ -211,7 +207,7 @@ EigenPlot works out of the box using its `mathjs` fallback. To compile the nativ
 
 This compiles `engine/src/*.cpp` with `-std=c++20 -O3 -flto -msimd128` and outputs:
 - `lib/wasm/eigenplot_engine.mjs`
-- `public/wasm/eigenplot_engine.wasm`
+- `lib/wasm/eigenplot_engine.wasm`
 
 ---
 
