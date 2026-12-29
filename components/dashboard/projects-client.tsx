@@ -119,7 +119,7 @@ export function ProjectsClient({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement
-      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
+      if (((e.metaKey || e.ctrlKey) && e.key?.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
         e.preventDefault()
         searchRef.current?.focus()
       }
