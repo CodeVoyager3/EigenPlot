@@ -60,6 +60,10 @@ class GraphEngine {
         this.started = true;
         void eigenPlotWasm.init().then(() => {
             this.wasmSettled = true;
+            // A saved or shared graph can set its sliders before the engine exists
+            for (const [letter, value] of Object.entries(this.params)) {
+                if (/^[a-z]$/.test(letter)) eigenPlotWasm.setParam(letter, value);
+            }
             this.notify();
         });
     }
