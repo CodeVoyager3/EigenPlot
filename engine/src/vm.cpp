@@ -32,6 +32,13 @@ Interval iv_mul(const Interval& a, const Interval& b) {
     double p2 = a.lo * b.hi;
     double p3 = a.hi * b.lo;
     double p4 = a.hi * b.hi;
+    if (std::isnan(p1) || std::isnan(p2) || std::isnan(p3) || std::isnan(p4)) {
+        // 0 * inf: nothing can be ruled out, and a NaN bound would prune visible cells
+        return {-std::numeric_limits<double>::infinity(),
+                std::numeric_limits<double>::infinity(),
+                true,
+                a.touches_pole || b.touches_pole};
+    }
     double lo = std::min({p1, p2, p3, p4});
     double hi = std::max({p1, p2, p3, p4});
     return {lo, hi, true, a.touches_pole || b.touches_pole};
@@ -89,6 +96,13 @@ Interval iv_tan(const Interval& a) {
     return Interval::range(std::tan(a.lo), std::tan(a.hi), a.touches_pole);
 }
 
+// Squares and cubes dominate real formulas and are far cheaper than std::pow.
+inline double fast_pow(double a, double b) {
+    if (b == 2.0) return a * a;
+    if (b == 3.0) return a * a * a;
+    return std::pow(a, b);
+}
+
 Interval iv_pow(const Interval& base, const Interval& exp_iv) {
     if (!base.valid || !exp_iv.valid) return Interval::empty();
     bool pole = base.touches_pole || exp_iv.touches_pole;
@@ -109,8 +123,8 @@ Interval iv_pow(const Interval& base, const Interval& exp_iv) {
             return Interval::range(p1, p2, pole);
         }
         if (n > 0) {
-            double p1 = std::pow(base.lo, n);
-            double p2 = std::pow(base.hi, n);
+            double p1 = fast_pow(base.lo, n);
+            double p2 = fast_pow(base.hi, n);
             if (n % 2 == 0 && base.lo <= 0.0 && base.hi >= 0.0) {
                 return {0.0, std::max(p1, p2), true, pole};
             }
@@ -149,7 +163,7 @@ double eval_scalar(const std::vector<Instruction>& bc, double x, double y, const
             case OpCode::OP_SUB:        --sp; stack[sp - 1] -= stack[sp]; break;
             case OpCode::OP_MUL:        --sp; stack[sp - 1] *= stack[sp]; break;
             case OpCode::OP_DIV:        --sp; stack[sp - 1] /= stack[sp]; break;
-            case OpCode::OP_POW:        --sp; stack[sp - 1] = std::pow(stack[sp - 1], stack[sp]); break;
+            case OpCode::OP_POW:        --sp; stack[sp - 1] = fast_pow(stack[sp - 1], stack[sp]); break;
             case OpCode::OP_SIN:        stack[sp - 1] = std::sin(stack[sp - 1]); break;
             case OpCode::OP_COS:        stack[sp - 1] = std::cos(stack[sp - 1]); break;
             case OpCode::OP_TAN:        stack[sp - 1] = std::tan(stack[sp - 1]); break;
@@ -576,6 +590,32 @@ Interval eval_interval(
                 }
                 break;
             }
+            case OpCode::OP_LOG10: {
+                auto a = stack[sp - 1];
+                if (!a.valid || a.hi <= 0.0) {
+                    stack[sp - 1] = Interval::empty();
+                } else {
+                    double lo = (a.lo <= 0.0) ? -std::numeric_limits<double>::infinity() : std::log10(a.lo);
+                    stack[sp - 1] = {lo, std::log10(a.hi), true, a.touches_pole || a.lo <= 0.0};
+                }
+                break;
+            }
+            case OpCode::OP_ATAN:
+            case OpCode::OP_SINH:
+            case OpCode::OP_TANH:
+            case OpCode::OP_CBRT: {
+                auto a = stack[sp - 1];
+                if (a.valid) {
+                    auto f = [&](double v) {
+                        return inst.op == OpCode::OP_ATAN ? std::atan(v)
+                             : inst.op == OpCode::OP_SINH ? std::sinh(v)
+                             : inst.op == OpCode::OP_TANH ? std::tanh(v)
+                                                          : std::cbrt(v);
+                    };
+                    stack[sp - 1] = {f(a.lo), f(a.hi), true, a.touches_pole};
+                }
+                break;
+            }
             case OpCode::OP_SQRT: {
                 auto a = stack[sp - 1];
                 if (!a.valid || a.hi < 0.0) {
@@ -739,13 +779,13 @@ bool brent_solve(
 }
 
 void push_unique_feature(
-    std::vector<float>& out_features,
-    float px, float py,
-    float math_x, float math_y,
+    std::vector<double>& out_features,
+    double px, double py,
+    double math_x, double math_y,
     FeatureType type,
     double dedup_tol
 ) {
-    float type_f = static_cast<float>(type);
+    double type_f = static_cast<double>(type);
     for (size_t i = 0; i + 4 < out_features.size(); i += 5) {
         if (out_features[i + 4] == type_f &&
             std::fabs(out_features[i + 2] - math_x) < dedup_tol) {
@@ -767,25 +807,93 @@ void sample_explicit_curve(
     const double* params,
     std::vector<float>& out_segments
 ) {
-    const int coarse_steps = std::max(128, static_cast<int>(vp.width_px / 6.0f));
+    const int coarse_steps = std::max(128, static_cast<int>(vp.width_px / 5.0f));
     const double dx = (vp.x_max - vp.x_min) / coarse_steps;
 
-    std::vector<float> xs(coarse_steps + 1);
-    std::vector<float> ys(coarse_steps + 1);
-    for (int i = 0; i <= coarse_steps; ++i) {
-        xs[i] = static_cast<float>(vp.x_min + i * dx);
-    }
-
-    eval_batch_x(eq.bytecode, xs.data(), ys.data(), xs.size(), params);
-
-    for (int i = 0; i < coarse_steps; ++i) {
-        double x0 = vp.x_min + i * dx;
-        double x1 = vp.x_min + (i + 1) * dx;
-        double y0 = eval_scalar(eq.bytecode, x0, 0.0, params);
-        double y1 = eval_scalar(eq.bytecode, x1, 0.0, params);
+    double x0 = vp.x_min;
+    double y0 = eval_scalar(eq.bytecode, x0, 0.0, params);
+    for (int i = 1; i <= coarse_steps; ++i) {
+        const double x1 = vp.x_min + i * dx;
+        const double y1 = eval_scalar(eq.bytecode, x1, 0.0, params);
         adaptive_subdivide_1d(eq.bytecode, vp, params, x0, y0, x1, y1, 5, out_segments);
+        x0 = x1;
+        y0 = y1;
     }
 }
+
+namespace {
+
+struct PolarPoint {
+    double theta;
+    double x; // device pixels, kept in double so deep zooms do not jitter
+    double y;
+    bool finite;
+};
+
+PolarPoint polar_point(const CompiledEquation& eq, const Viewport& vp, const double* params, double theta) {
+    const double r = eval_scalar(eq.bytecode, theta, 0.0, params);
+    const double x = (r * std::cos(theta) - vp.x_min) / (vp.x_max - vp.x_min) * vp.width_px;
+    const double y = vp.height_px - (r * std::sin(theta) - vp.y_min) / (vp.y_max - vp.y_min) * vp.height_px;
+    return {theta, x, y, std::isfinite(x) && std::isfinite(y)};
+}
+
+// Splits an arc until it is flat to half a pixel, so petals stay round at any zoom.
+void polar_subdivide(
+    const CompiledEquation& eq,
+    const Viewport& vp,
+    const double* params,
+    const PolarPoint& a,
+    const PolarPoint& b,
+    int depth,
+    std::vector<float>& out_segments
+) {
+    if (!a.finite && !b.finite) return;
+    const PolarPoint m = polar_point(eq, vp, params, 0.5 * (a.theta + b.theta));
+    if (a.finite && b.finite && m.finite) {
+        const double pad = std::hypot(b.x - a.x, b.y - a.y) + std::hypot(m.x - a.x, m.y - a.y);
+        const bool off_screen =
+            std::max({a.x, m.x, b.x}) + pad < 0.0 || std::min({a.x, m.x, b.x}) - pad > vp.width_px ||
+            std::max({a.y, m.y, b.y}) + pad < 0.0 || std::min({a.y, m.y, b.y}) - pad > vp.height_px;
+        if (off_screen) return;
+        const double err = std::hypot(m.x - 0.5 * (a.x + b.x), m.y - 0.5 * (a.y + b.y));
+        if (err <= 0.35 || depth <= 0) {
+            if (std::hypot(b.x - a.x, b.y - a.y) > 4.0 * (vp.width_px + vp.height_px)) return; // asymptote
+            for (const PolarPoint* p : {&a, &m, &b}) {
+                if (p == &m) {
+                    out_segments.push_back(static_cast<float>(m.x));
+                    out_segments.push_back(static_cast<float>(m.y));
+                }
+                out_segments.push_back(static_cast<float>(p->x));
+                out_segments.push_back(static_cast<float>(p->y));
+            }
+            return;
+        }
+    } else if (depth <= 0) {
+        return;
+    }
+    polar_subdivide(eq, vp, params, a, m, depth - 1, out_segments);
+    polar_subdivide(eq, vp, params, m, b, depth - 1, out_segments);
+}
+
+// One full period when r repeats every 2*pi or 4*pi; otherwise (spirals) six turns.
+double polar_range(const CompiledEquation& eq, const double* params) {
+    for (int turns : {1, 2}) {
+        bool repeats = true;
+        for (int i = 0; i < 7 && repeats; ++i) {
+            const double t = 0.37 + i * 0.83;
+            const double r0 = eval_scalar(eq.bytecode, t, 0.0, params);
+            const double r1 = eval_scalar(eq.bytecode, t + turns * kTwoPi, 0.0, params);
+            if (std::isfinite(r0) != std::isfinite(r1) ||
+                (std::isfinite(r0) && std::fabs(r0 - r1) > 1e-7 * (1.0 + std::fabs(r0)))) {
+                repeats = false;
+            }
+        }
+        if (repeats) return turns * kTwoPi;
+    }
+    return 6.0 * kTwoPi;
+}
+
+} // namespace
 
 void sample_polar_curve(
     const CompiledEquation& eq,
@@ -793,34 +901,14 @@ void sample_polar_curve(
     const double* params,
     std::vector<float>& out_segments
 ) {
-    const int steps = 1000;
-    const double theta_max = 4.0 * kPi;
-    const double d_theta = theta_max / steps;
+    const double theta_max = polar_range(eq, params);
+    const int steps = static_cast<int>(theta_max / kTwoPi * 180.0);
 
-    bool has_prev = false;
-    float prev_px = 0.0f, prev_py = 0.0f;
-
-    for (int i = 0; i <= steps; ++i) {
-        double theta = i * d_theta;
-        double r = eval_scalar(eq.bytecode, theta, 0.0, params);
-        if (!std::isfinite(r)) {
-            has_prev = false;
-            continue;
-        }
-        double x = r * std::cos(theta);
-        double y = r * std::sin(theta);
-        float px = vp.to_px_x(x);
-        float py = vp.to_px_y(y);
-
-        if (has_prev && std::hypot(px - prev_px, py - prev_py) < vp.width_px) {
-            out_segments.push_back(prev_px);
-            out_segments.push_back(prev_py);
-            out_segments.push_back(px);
-            out_segments.push_back(py);
-        }
-        prev_px = px;
-        prev_py = py;
-        has_prev = true;
+    PolarPoint prev = polar_point(eq, vp, params, 0.0);
+    for (int i = 1; i <= steps; ++i) {
+        const PolarPoint next = polar_point(eq, vp, params, theta_max * i / steps);
+        polar_subdivide(eq, vp, params, prev, next, 12, out_segments);
+        prev = next;
     }
 }
 
@@ -828,7 +916,7 @@ void find_curve_features(
     const CompiledEquation& eq,
     const Viewport& vp,
     const double* params,
-    std::vector<float>& out_features
+    std::vector<double>& out_features
 ) {
     if (eq.type != EquationType::EQ_EXPLICIT_Y) return;
     const double dedup_tol = (vp.x_max - vp.x_min) * 1e-4;
@@ -840,7 +928,7 @@ void find_curve_features(
                 out_features,
                 vp.to_px_x(0.0),
                 vp.to_px_y(y0),
-                0.0f,
+                0.0,
                 static_cast<float>(y0),
                 FeatureType::Y_INTERCEPT,
                 dedup_tol
@@ -872,8 +960,8 @@ void find_curve_features(
                                 out_features,
                                 vp.to_px_x(root_x),
                                 vp.to_px_y(0.0),
-                                static_cast<float>(root_x),
-                                0.0f,
+                                root_x,
+                                0.0,
                                 FeatureType::ROOT,
                                 dedup_tol
                             );
@@ -891,14 +979,21 @@ void find_curve_features(
                     auto df = [&](double x) { return eval_dual_x(eq.bytecode, x, 0.0, params).d; };
                     if (brent_solve(df, prev_x, curr_x, prev_d.d, curr_d.d, tol, ext_x)) {
                         Dual ext_eval = eval_dual_x(eq.bytecode, ext_x, 0.0, params);
-                        if (std::fabs(ext_eval.d) < 1e-3 &&
+                        // At a kink (|x|) the slope jumps past zero, so compare neighbours instead
+                        const double nudge = dx * 1e-3;
+                        const double left = eval_scalar(eq.bytecode, ext_x - nudge, 0.0, params) - ext_eval.val;
+                        const double right = eval_scalar(eq.bytecode, ext_x + nudge, 0.0, params) - ext_eval.val;
+                        const double max_step = 2.0 * nudge * (std::fabs(prev_d.d) + std::fabs(curr_d.d));
+                        const bool kink = left * right > 0.0 && std::fabs(left) < max_step &&
+                                          std::fabs(right) < max_step;
+                        if ((std::fabs(ext_eval.d) < 1e-3 || kink) &&
                             ext_eval.val >= vp.y_min && ext_eval.val <= vp.y_max) {
                             push_unique_feature(
                                 out_features,
                                 vp.to_px_x(ext_x),
                                 vp.to_px_y(ext_eval.val),
-                                static_cast<float>(ext_x),
-                                static_cast<float>(ext_eval.val),
+                                ext_x,
+                                ext_eval.val,
                                 FeatureType::EXTREMUM,
                                 dedup_tol
                             );
@@ -918,7 +1013,7 @@ void find_curve_intersections(
     const CompiledEquation& eq_b,
     const Viewport& vp,
     const double* params,
-    std::vector<float>& out_features
+    std::vector<double>& out_features
 ) {
     if (eq_a.type != EquationType::EQ_EXPLICIT_Y || eq_b.type != EquationType::EQ_EXPLICIT_Y) {
         return;
@@ -955,8 +1050,8 @@ void find_curve_intersections(
                             out_features,
                             vp.to_px_x(ix),
                             vp.to_px_y(iy),
-                            static_cast<float>(ix),
-                            static_cast<float>(iy),
+                            ix,
+                            iy,
                             FeatureType::INTERSECTION,
                             dedup_tol
                         );

@@ -53,6 +53,73 @@ bool is_function_name(const std::string& s, OpCode& out_op) {
     return false;
 }
 
+// Functions rewritten into existing opcodes, so no evaluator needs a new case.
+bool is_derived_function(const std::string& s) {
+    return s == "sec" || s == "csc" || s == "cot" || s == "log2";
+}
+
+void emit_derived_function(const std::string& s, std::vector<Instruction>& bc) {
+    if (s == "sec" || s == "csc") { // 1/cos(u), 1/sin(u)
+        bc.push_back({s == "sec" ? OpCode::OP_COS : OpCode::OP_SIN, 0, 0.0});
+        bc.push_back({OpCode::OP_PUSH_CONST, 0, -1.0});
+        bc.push_back({OpCode::OP_POW, 0, 0.0});
+    } else if (s == "cot") { // tan(pi/2 - u): keeps roots finite, unlike 1/tan(u)
+        bc.push_back({OpCode::OP_NEG, 0, 0.0});
+        bc.push_back({OpCode::OP_PUSH_CONST, 0, 1.57079632679489661923});
+        bc.push_back({OpCode::OP_ADD, 0, 0.0});
+        bc.push_back({OpCode::OP_TAN, 0, 0.0});
+    } else { // log2(u) = ln(u) / ln(2)
+        bc.push_back({OpCode::OP_LN, 0, 0.0});
+        bc.push_back({OpCode::OP_PUSH_CONST, 0, 1.44269504088896340736});
+        bc.push_back({OpCode::OP_MUL, 0, 0.0});
+    }
+}
+
+bool is_function_token(const std::string& s) {
+    OpCode op;
+    return is_function_name(s, op) || is_derived_function(s);
+}
+
+bool is_constant_name(const std::string& s) {
+    return s == "pi" || s == "tau" || s == "phi" || s == "theta";
+}
+
+// Splits a run of letters into known names and one-letter variables:
+// "xsin" -> x, sin and "pix" -> pi, x. Unknown words are rejected so that the
+// caller can report them, instead of plotting "hello" as h*e*l*l*o.
+bool split_identifier(const std::string& word, bool before_paren, std::vector<std::string>& out) {
+    static const char* const kUnsupported[] = {
+        "asinh", "acosh", "atanh", "asec", "acsc", "acot", "sech", "csch", "coth",
+        "min", "max", "mod", "round", "gamma", "factorial", "nthroot"};
+    for (const char* name : kUnsupported) {
+        if (word == name) return false;
+    }
+    size_t i = 0;
+    int run_of_letters = 0;
+    int longest_run = 0;
+    while (i < word.size()) {
+        size_t match = 0;
+        for (size_t len = std::min<size_t>(6, word.size() - i); len >= 2; --len) {
+            const std::string part = word.substr(i, len);
+            if (is_function_token(part) || is_constant_name(part)) {
+                match = len;
+                break;
+            }
+        }
+        if (match == 0) {
+            if (!std::isalpha(static_cast<unsigned char>(word[i]))) return false;
+            out.push_back(word.substr(i, 1));
+            longest_run = std::max(longest_run, ++run_of_letters);
+            ++i;
+        } else {
+            out.push_back(word.substr(i, match));
+            run_of_letters = 0;
+            i += match;
+        }
+    }
+    return longest_run < 4 && !(before_paren && run_of_letters >= 3);
+}
+
 std::string trim_copy(const std::string& str) {
     size_t first = 0;
     while (first < str.size() && std::isspace(static_cast<unsigned char>(str[first]))) {
@@ -104,8 +171,7 @@ bool needs_implicit_mul(const Token& prev, const Token& next) {
                           prev.type == TokenType::IDENT);
     if (!prev_is_value) return false;
 
-    OpCode dummy;
-    if (prev.type == TokenType::IDENT && is_function_name(prev.text, dummy) &&
+    if (prev.type == TokenType::IDENT && is_function_token(prev.text) &&
         next.type == TokenType::LPAREN) {
         return false;
     }
@@ -145,14 +211,17 @@ bool tokenize(const std::string& expr, std::vector<Token>& out_tokens) {
             }
             std::string ident = expr.substr(start, i - start);
 
-            OpCode fn_op;
-            if (is_function_name(ident, fn_op) || ident == "pi" || ident == "tau" ||
-                ident == "phi" || ident == "theta" || ident.size() == 1) {
-                raw_tokens.push_back({TokenType::IDENT, ident, 0.0});
-            } else {
-                for (char ch : ident) {
-                    raw_tokens.push_back({TokenType::IDENT, std::string(1, ch), 0.0});
-                }
+            size_t next = i;
+            while (next < n && std::isspace(static_cast<unsigned char>(expr[next]))) ++next;
+            const bool before_paren = next < n && expr[next] == '(';
+            std::vector<std::string> parts;
+            if (is_function_token(ident) || is_constant_name(ident) || ident.size() == 1) {
+                parts.push_back(ident);
+            } else if (!split_identifier(ident, before_paren, parts)) {
+                return false;
+            }
+            for (const auto& part : parts) {
+                raw_tokens.push_back({TokenType::IDENT, part, 0.0});
             }
             continue;
         }
@@ -252,6 +321,10 @@ bool emit_operator(const Token& op_tok, std::vector<Instruction>& bc) {
                 bc.push_back({fn_op, 0, 0.0});
                 return true;
             }
+            if (is_derived_function(op_tok.text)) {
+                emit_derived_function(op_tok.text, bc);
+                return true;
+            }
             return false;
         }
         default:
@@ -348,8 +421,7 @@ bool compile_single_formula(
             bc.push_back({OpCode::OP_PUSH_CONST, 0, tok.number_val});
             expected_operands -= 1;
         } else if (tok.type == TokenType::IDENT) {
-            OpCode fn_op;
-            if (is_function_name(tok.text, fn_op)) {
+            if (is_function_token(tok.text)) {
                 op_stack.push_back(tok);
             } else if (tok.text == "x") {
                 bc.push_back({OpCode::OP_PUSH_X, 0, 0.0});
@@ -415,8 +487,7 @@ bool compile_single_formula(
                 const Token& top = op_stack.back();
                 if (top.type == TokenType::LPAREN) break;
 
-                OpCode dummy;
-                bool top_is_func = (top.type == TokenType::IDENT && is_function_name(top.text, dummy));
+                bool top_is_func = (top.type == TokenType::IDENT && is_function_token(top.text));
                 int p2 = precedence(top);
 
                 if (top_is_func || p2 > p1 || (p2 == p1 && !right_assoc)) {

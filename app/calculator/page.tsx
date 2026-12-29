@@ -1,17 +1,17 @@
-import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { WorkspaceSidebar } from "@/components/dashboard/workspace-sidebar";
-import { ControlPanel } from "@/components/dashboard/control-panel";
-import { VisualizationPane } from "@/components/dashboard/visualization-pane";
-import { GraphProvider } from "@/hooks/use-graph";
+import type { Metadata } from 'next';
+import { Studio } from '@/components/studio/studio';
+import { GraphProvider } from '@/hooks/use-graph';
+
+export const metadata: Metadata = {
+    title: 'Graphing calculator',
+    description:
+        'Plot functions, circles and other relations, polar curves and vector fields. Free, no account needed.',
+};
 
 export default function CalculatorPage() {
     return (
-        <DashboardShell>
-            <GraphProvider>
-                <WorkspaceSidebar />
-                <ControlPanel />
-                <VisualizationPane />
-            </GraphProvider>
-        </DashboardShell>
+        <GraphProvider>
+            <Studio />
+        </GraphProvider>
     );
 }

@@ -33,15 +33,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: mymindstorm/setup-emsdk@v14
         with:
-          version: 3.1.6
+          version: 3.1.61
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: ./engine/build-wasm.sh
       - run: node engine/tests/wasm_smoke.mjs
+      - name: Typed maths and sentence translation
+        run: npm test
       - uses: actions/upload-artifact@v4
         with:
           name: eigenplot-wasm
           path: |
             lib/wasm/eigenplot_engine.mjs
-            public/wasm/eigenplot_engine.wasm
+            lib/wasm/eigenplot_engine.wasm

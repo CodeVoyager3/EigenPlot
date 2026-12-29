@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
@@ -15,14 +15,29 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EigenPlot | AI-Powered Mathematical Graphing & Analysis",
-  description:
-    "Plot functions, implicit curves, and vector fields at 60fps with natural language math input and real-time analysis.",
-  icons: {
-    icon: "/eigenplot-mark.svg",
-    shortcut: "/eigenplot-mark.svg",
-    apple: "/logo.png",
+  // Absolute URLs for link previews; Vercel provides the production domain
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ??
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : "http://localhost:3000")
+  ),
+  title: {
+    default: "EigenPlot: graph equations by typing or describing them",
+    template: "%s | EigenPlot",
   },
+  description:
+    "A fast graphing calculator that understands plain words. Plot functions, circles, polar curves and vector fields, find exact crossings, and save your work.",
+  openGraph: { siteName: "EigenPlot", type: "website" },
+  twitter: { card: "summary_large_image" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
+  // Reach under notches; the studio pads for the safe area itself
+  viewportFit: "cover",
+  // On Android the on-screen keyboard shrinks the page, so the graph stays visible while typing
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({

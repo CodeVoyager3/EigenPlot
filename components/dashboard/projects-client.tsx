@@ -1,37 +1,44 @@
 'use client'
 
-import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowUpDown,
-  ChevronRight,
-  CircleCheck,
-  CirclePlus,
-  Folder,
-  Grid2x2,
+  Copy,
+  Ellipsis,
+  LayoutGrid,
   List,
-  MoreHorizontal,
-  PanelsTopLeft,
+  Loader2,
+  Pencil,
+  Plus,
   Search,
-  SlidersHorizontal,
-  Sparkle,
-  Table as TableIcon,
+  Trash2,
+  TriangleAlert,
   X,
-} from '@keyline-icons/react'
-import { Pencil, Trash2, ArrowUpRight, Clock } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input as PaneloInput } from '@/components/panelo-ui/ui/input'
+} from 'lucide-react'
+import {
+  createProjectFromGraph,
+  deleteProject,
+  duplicateProject,
+  renameProject,
+} from '@/app/dashboard/actions'
+import { GraphThumbnail } from '@/components/graph/graph-thumbnail'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/panelo-ui/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -39,811 +46,435 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { createProject, deleteProject, renameProject } from '@/app/dashboard/actions'
-import { cn } from '@/components/panelo-ui/lib/utils'
+import { pendingSaves } from '@/hooks/use-autosave'
+import type { Viewport } from '@/hooks/use-graph'
+import { STARTERS, starterEquations, type Starter } from '@/lib/starters'
+import { cn } from '@/lib/utils'
 
-export interface DashboardProjectItem {
+export interface DashboardProject {
   id: string
   name: string
   updatedAt: string
   equationCount: number
-  equations: {
-    id: string
-    expression: string
-    color: string
-  }[]
+  equations: { expression: string; color: string }[]
+  viewport: Viewport
+  params: Record<string, number>
 }
 
-interface ProjectsClientProps {
-  projects: DashboardProjectItem[]
-}
+type SortKey = 'recent' | 'name'
+type Layout = 'grid' | 'list'
 
-type ViewMode = 'overview' | 'list' | 'table'
-type FilterTab = 'all' | 'active' | 'empty'
-type SortKey = 'updated' | 'name' | 'equations'
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c] focus-visible:ring-offset-1'
+const starterData = STARTERS.map((s) => ({ ...s, drawn: starterEquations(s) }))
 
-function formatRelativeDate(iso: string): string {
-  const date = new Date(iso)
-  const diffMs = Date.now() - date.getTime()
-  const diffMins = Math.floor(diffMs / 60000)
-  if (diffMins < 1) return 'Just now'
-  if (diffMins < 60) return `${diffMins}m ago`
-  const diffHours = Math.floor(diffMins / 60)
-  if (diffHours < 24) return `${diffHours}h ago`
-  const diffDays = Math.floor(diffHours / 24)
-  if (diffDays < 7) return `${diffDays}d ago`
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
+function editedAgo(iso: string): string {
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (minutes < 1) return 'Edited just now'
+  if (minutes < 60) return `Edited ${minutes} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `Edited ${hours} h ago`
+  const days = Math.floor(hours / 24)
+  if (days === 1) return 'Edited yesterday'
+  if (days < 7) return `Edited ${days} days ago`
+  const date = new Date(iso).toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
   })
+  return `Edited ${date}`
 }
 
-export function ProjectsClient({ projects }: ProjectsClientProps) {
+export function ProjectsClient({
+  projects,
+  menu,
+}: {
+  /** null when they could not be loaded. */
+  projects: DashboardProject[] | null
+  menu: ReactNode
+}) {
   const router = useRouter()
-  const searchInputRef = useRef<HTMLInputElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<SortKey>('recent')
+  const [layout, setLayout] = useState<Layout>('grid')
+  const [error, setError] = useState<string | null>(null)
+  const [creating, setCreating] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<DashboardProject | null>(null)
+  const [deleting, setDeleting] = useState<DashboardProject | null>(null)
+  const [busy, startTransition] = useTransition()
 
-  const [searchQuery, setSearchQuery] = useState('')
-  const [viewMode, setViewMode] = useState<ViewMode>('overview')
-  const [filterTab, setFilterTab] = useState<FilterTab>('all')
-  const [sortBy, setSortBy] = useState<SortKey>('updated')
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  // Coming straight from a graph: its last edit may still have been on the way to the server
+  useEffect(() => {
+    let active = true
+    void pendingSaves()?.then(() => active && router.refresh())
+    return () => {
+      active = false
+    }
+  }, [router])
 
-  // Create dialog state
-  const [createOpen, setCreateOpen] = useState(false)
-  const [newProjectName, setNewProjectName] = useState('')
-  const [isCreating, startCreating] = useTransition()
-
-  // Rename dialog state
-  const [renameTarget, setRenameTarget] = useState<DashboardProjectItem | null>(null)
-  const [renameValue, setRenameValue] = useState('')
-  const [isRenaming, startRenaming] = useTransition()
-
-  // Delete dialog state
-  const [deleteTarget, setDeleteTarget] = useState<DashboardProjectItem | null>(null)
-  const [isDeleting, startDeleting] = useTransition()
-
-  // Panelo keyboard shortcut: Cmd/Ctrl+K or '/' focuses search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      const isTyping =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const typing = e.target instanceof HTMLInputElement
+      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
         e.preventDefault()
-        searchInputRef.current?.focus()
-      } else if (!isTyping && e.key === '/') {
-        e.preventDefault()
-        searchInputRef.current?.focus()
+        searchRef.current?.focus()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const totalEquations = useMemo(
-    () => projects.reduce((sum, p) => sum + p.equationCount, 0),
-    [projects]
-  )
+  const search = useDeferredValue(query.trim().toLowerCase())
+  const shown = useMemo(() => {
+    const list = (projects ?? []).filter(
+      (p) =>
+        p.name.toLowerCase().includes(search) ||
+        p.equations.some((e) => e.expression.toLowerCase().includes(search))
+    )
+    return sort === 'name' ? list.sort((a, b) => a.name.localeCompare(b.name)) : list
+  }, [projects, search, sort])
 
-  const activeProjectsCount = useMemo(
-    () => projects.filter((p) => p.equationCount > 0).length,
-    [projects]
-  )
-
-  const filteredProjects = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const list = projects.filter((p) => {
-      if (filterTab === 'active' && p.equationCount === 0) return false
-      if (filterTab === 'empty' && p.equationCount > 0) return false
-      if (!q) return true
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.equations.some((eq) => eq.expression.toLowerCase().includes(q))
-      )
+  const create = (starter?: Starter) => {
+    if (creating) return
+    setError(null)
+    setCreating(starter?.name ?? 'blank')
+    createProjectFromGraph({
+      name: starter?.name,
+      equations: starter ? starterEquations(starter) : [],
+      viewport: starter?.viewport,
+      params: starter?.params,
     })
-
-    const dir = sortDir === 'asc' ? 1 : -1
-    return [...list].sort((a, b) => {
-      if (sortBy === 'name') return a.name.localeCompare(b.name) * dir
-      if (sortBy === 'equations') return (a.equationCount - b.equationCount) * dir
-      return (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime()) * dir
-    })
-  }, [projects, searchQuery, filterTab, sortBy, sortDir])
-
-  const toggleTableSort = (key: SortKey) => {
-    if (sortBy === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-    } else {
-      setSortBy(key)
-      setSortDir(key === 'name' ? 'asc' : 'desc')
-    }
+      .catch(() => ({ error: 'Could not reach the server. Check your connection and try again.' }))
+      .then((result) => {
+        if ('id' in result) {
+          router.push(`/dashboard/${result.id}`)
+        } else {
+          setError(result.error)
+          setCreating(null)
+        }
+      })
   }
 
-  const handleCreateSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!newProjectName.trim() || isCreating) return
-    const formData = new FormData()
-    formData.set('name', newProjectName.trim())
-    startCreating(async () => {
-      await createProject(formData)
-      setCreateOpen(false)
-      setNewProjectName('')
+  const run = (action: () => Promise<{ error?: string } | { id: string }>, done?: () => void) =>
+    startTransition(async () => {
+      setError(null)
+      const result = await action().catch(() => ({
+        error: 'Could not reach the server. Check your connection and try again.',
+      }))
+      if ('error' in result && result.error) setError(result.error)
+      else done?.()
     })
-  }
 
-  const handleRenameSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!renameTarget || !renameValue.trim() || isRenaming) return
-    startRenaming(async () => {
-      await renameProject(renameTarget.id, renameValue.trim())
-      setRenameTarget(null)
-      setRenameValue('')
-      router.refresh()
-    })
-  }
+  const isEmpty = projects?.length === 0
 
-  const handleDeleteConfirm = () => {
-    if (!deleteTarget || isDeleting) return
-    startDeleting(async () => {
-      await deleteProject(deleteTarget.id)
-      setDeleteTarget(null)
-      router.refresh()
-    })
-  }
-
-  const renderActionsMenu = (project: DashboardProjectItem) => (
+  const actions = (project: DashboardProject) => (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Actions for ${project.name}`}
-          className="grid size-7 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <MoreHorizontal className="size-4" aria-hidden="true" />
-        </button>
+      <DropdownMenuTrigger
+        aria-label={`Options for ${project.name}`}
+        className={cn(
+          'grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-[#374151] hover:bg-[#eef1f6]',
+          focusRing
+        )}
+      >
+        <Ellipsis className="size-5" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuItem asChild>
-          <Link href={`/dashboard/${project.id}`} className="flex items-center gap-2">
-            <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            <span>Open Studio</span>
-          </Link>
+        <DropdownMenuItem className="min-h-11" onClick={() => setRenaming(project)}>
+          <Pencil aria-hidden="true" /> Rename
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            setRenameTarget(project)
-            setRenameValue(project.name)
-          }}
-          className="flex items-center gap-2"
-        >
-          <Pencil className="size-3.5" aria-hidden="true" />
-          <span>Rename</span>
+        <DropdownMenuItem className="min-h-11" onClick={() => run(() => duplicateProject(project.id))}>
+          <Copy aria-hidden="true" /> Duplicate
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onClick={() => setDeleteTarget(project)}
-          className="flex items-center gap-2 text-destructive focus:text-destructive"
+          variant="destructive"
+          className="min-h-11"
+          onClick={() => setDeleting(project)}
         >
-          <Trash2 className="size-3.5" aria-hidden="true" />
-          <span>Delete</span>
+          <Trash2 aria-hidden="true" /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
 
+  const count = (p: DashboardProject) =>
+    p.equationCount === 0
+      ? 'Empty'
+      : `${p.equationCount} ${p.equationCount === 1 ? 'expression' : 'expressions'}`
+
   return (
-    <div className="flex h-full flex-col bg-white text-[#0a0a0a]">
-      {/* Editorial Top Breadcrumb Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#e5e8ef] bg-white px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2 text-[13px]">
-          <span className="hidden text-[#8a94a6] sm:inline">EigenPlot</span>
-          <ChevronRight className="hidden size-3.5 text-[#8a94a6]/70 sm:inline" aria-hidden="true" />
-          <span className="truncate font-medium text-[#0a0a0a]">Projects</span>
-          <span className="ml-0.5 shrink-0 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#4b5563]">
-            {projects.length}
-          </span>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 rounded-full border-[#e5e8ef] bg-white px-3 text-xs font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc] sm:h-8 sm:px-3.5"
+    <main className="min-w-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-8">
+        <header className="flex h-16 items-center gap-2 lg:mt-4">
+          <div className="-ml-2 lg:hidden">{menu}</div>
+          <h1 className="flex-1 text-xl font-semibold tracking-tight lg:text-2xl">My graphs</h1>
+          <button
+            type="button"
+            onClick={() => create()}
+            disabled={creating !== null}
+            className={cn(
+              'inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg bg-[#0a0a0a] px-4 text-sm font-medium text-white hover:bg-[#3b588c] disabled:cursor-default',
+              focusRing
+            )}
           >
-            <Link href="/calculator">
-              <Grid2x2 className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Open Studio</span>
-              <span className="sm:hidden">Studio</span>
-            </Link>
-          </Button>
+            {creating === 'blank' ? (
+              <Loader2 className="size-[18px] animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <Plus className="size-[18px]" aria-hidden="true" />
+            )}
+            New graph
+          </button>
+        </header>
 
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger asChild>
-              <Button
-                type="button"
-                size="sm"
-                className="h-9 cursor-pointer gap-1.5 rounded-full bg-[#0a0a0a] px-3 text-xs font-medium text-white hover:bg-[#3b588c] sm:h-8 sm:px-3.5"
-              >
-                <CirclePlus className="size-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">New Project</span>
-                <span className="sm:hidden">New</span>
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md">
-              <form onSubmit={handleCreateSubmit}>
-                <DialogHeader>
-                  <DialogTitle>Create New Project</DialogTitle>
-                  <DialogDescription>
-                    Give your mathematical simulation workspace a name.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="space-y-2 py-5">
-                  <Label htmlFor="project-name-input">Project name</Label>
-                  <PaneloInput
-                    id="project-name-input"
-                    name="name"
-                    value={newProjectName}
-                    onChange={(e) => setNewProjectName(e.target.value)}
-                    placeholder="e.g., Orbital Mechanics"
-                    required
-                    autoFocus
-                  />
-                </div>
-                <DialogFooter className="gap-2 sm:gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setCreateOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={isCreating || !newProjectName.trim()}
-                  >
-                    {isCreating ? 'Creating...' : 'Create Project'}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </header>
+        {error && (
+          <p role="alert" className="mt-2 flex items-center gap-2 rounded-lg border border-[#f0c4bf] bg-[#fdf3f2] px-4 py-3 text-sm text-[#8f1d14]">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden="true" /> {error}
+          </p>
+        )}
 
-      {/* Scrollable Workspace Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-7">
-        <div className="mx-auto max-w-6xl space-y-6 sm:space-y-7">
-          {/* Editorial KPI Hairline Strip */}
-          <div className="grid grid-cols-1 border-t border-l border-[#e5e8ef] sm:grid-cols-2 lg:grid-cols-4">
-            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
-                <span>Total Projects</span>
-                <Folder className="size-3.5 text-[#3b588c]" aria-hidden="true" />
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-3xl font-normal tracking-tight tabular-nums text-[#0a0a0a]">
-                  {projects.length}
-                </span>
-                <span className="text-xs text-[#6b7280]">workspaces</span>
-              </div>
-            </div>
-
-            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
-                <span>Plotted Equations</span>
-                <Sparkle className="size-3.5 text-[#dd6f86]" aria-hidden="true" />
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-3xl font-normal tracking-tight tabular-nums text-[#0a0a0a]">
-                  {totalEquations}
-                </span>
-                <span className="text-xs text-[#6b7280]">expressions saved</span>
-              </div>
-            </div>
-
-            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
-                <span>Active Graphs</span>
-                <CircleCheck className="size-3.5 text-[#3b588c]" aria-hidden="true" />
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-3xl font-normal tracking-tight tabular-nums text-[#0a0a0a]">
-                  {activeProjectsCount}
-                </span>
-                <span className="text-xs text-[#6b7280]">
-                  of {projects.length || 0} populated
-                </span>
-              </div>
-            </div>
-
-            <div className="border-r border-b border-[#e5e8ef] bg-white p-5 transition-colors hover:bg-[#f7f9fc]">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[#8a94a6]">
-                <span>Rendering Engine</span>
-                <Grid2x2 className="size-3.5 text-[#4f73b3]" aria-hidden="true" />
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-3xl font-normal tracking-tight text-[#0a0a0a]">
-                  60 FPS
-                </span>
-                <span className="text-xs text-[#6b7280]">WASM / Canvas</span>
-              </div>
-            </div>
+        {projects === null ? (
+          <div role="alert" className="mt-10 rounded-xl border border-[#d5dbe6] px-6 py-12 text-center">
+            <h2 className="text-lg font-semibold">Your graphs could not be loaded</h2>
+            <p className="mx-auto mt-1 max-w-md text-[15px] text-[#4b5563]">
+              They are still stored safely. This is usually a short connection problem.
+            </p>
+            <Button className="mt-5 h-11 px-5" onClick={() => router.refresh()}>
+              Try again
+            </Button>
           </div>
-
-          {/* Editorial View Tabs & Toolbar */}
-          <div className="flex flex-col gap-3 border-b border-[#e5e8ef] pb-4 lg:flex-row lg:items-center lg:justify-between">
-            {/* View Switcher (Overview | List | Table) */}
-            <div
-              role="tablist"
-              aria-label="Project views"
-              className="inline-flex w-fit items-center gap-1 rounded-full border border-[#e5e8ef] bg-[#f7f9fc] p-1"
-            >
-              {(
-                [
-                  { id: 'overview', label: 'Overview', icon: PanelsTopLeft },
-                  { id: 'list', label: 'List', icon: List },
-                  { id: 'table', label: 'Table', icon: TableIcon },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon
-                const active = viewMode === tab.id
-                return (
+        ) : (
+          <>
+            {!isEmpty && (
+              <>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-48 flex-1 sm:max-w-sm">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-[#5b6577]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      ref={searchRef}
+                      type="text"
+                      role="searchbox"
+                      aria-label="Search graphs by name or equation"
+                      placeholder="Search by name or equation"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+                      className="h-11 w-full rounded-lg border border-[#c3cad8] bg-white pr-10 pl-10 text-base outline-none placeholder:text-[#5b6577] focus:border-[#3b588c] focus:ring-2 focus:ring-[#3b588c]/30 lg:text-sm"
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        aria-label="Clear search"
+                        onClick={() => {
+                          setQuery('')
+                          searchRef.current?.focus()
+                        }}
+                        className={cn('absolute top-1 right-1 grid size-9 cursor-pointer place-items-center rounded-md hover:bg-[#eef1f6]', focusRing)}
+                      >
+                        <X className="size-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <label className="sr-only" htmlFor="sort-graphs">Sort by</label>
+                  <select
+                    id="sort-graphs"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as SortKey)}
+                    className="h-11 cursor-pointer rounded-lg border border-[#c3cad8] bg-white px-3 text-sm font-medium outline-none focus:border-[#3b588c] focus:ring-2 focus:ring-[#3b588c]/30"
+                  >
+                    <option value="recent">Last edited</option>
+                    <option value="name">Name</option>
+                  </select>
                   <button
-                    key={tab.id}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setViewMode(tab.id)}
+                    aria-label={layout === 'grid' ? 'Show as list' : 'Show as grid'}
+                    onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
                     className={cn(
-                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors',
-                      active
-                        ? 'bg-[#0a0a0a] text-white'
-                        : 'text-[#4b5563] hover:text-[#0a0a0a]'
+                      'grid size-11 cursor-pointer place-items-center rounded-lg border border-[#c3cad8] hover:bg-[#f1f4f9]',
+                      focusRing
                     )}
                   >
-                    <Icon className="size-3.5" aria-hidden="true" />
-                    <span>{tab.label}</span>
+                    {layout === 'grid' ? (
+                      <List className="size-[18px]" aria-hidden="true" />
+                    ) : (
+                      <LayoutGrid className="size-[18px]" aria-hidden="true" />
+                    )}
                   </button>
-                )
-              })}
-            </div>
-
-            {/* Search + Filter + Sort Controls */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-64">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <PaneloInput
-                  ref={searchInputRef}
-                  type="search"
-                  aria-label="Search projects or equations"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search projects... (⌘K)"
-                  className="h-8 rounded-lg pr-8 pl-8 text-xs"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    aria-label="Clear search"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="size-3" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              {/* Filter Dropdown */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 cursor-pointer gap-1.5 rounded-lg text-xs"
-                  >
-                    <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-                    <span>
-                      {filterTab === 'all'
-                        ? 'Filter'
-                        : filterTab === 'active'
-                          ? 'Active'
-                          : 'Empty'}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuLabel className="text-xs">Status</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioGroup
-                    value={filterTab}
-                    onValueChange={(v) => setFilterTab(v as FilterTab)}
-                  >
-                    <DropdownMenuRadioItem value="all">
-                      All ({projects.length})
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="active">
-                      With equations ({activeProjectsCount})
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="empty">
-                      Empty ({projects.length - activeProjectsCount})
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              {/* Sort Dropdown */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 cursor-pointer gap-1.5 rounded-lg text-xs"
-                  >
-                    <ArrowUpDown className="size-3.5" aria-hidden="true" />
-                    <span>
-                      {sortBy === 'updated'
-                        ? 'Last edited'
-                        : sortBy === 'name'
-                          ? 'Name'
-                          : 'Equations'}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuLabel className="text-xs">Sort by</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioGroup
-                    value={sortBy}
-                    onValueChange={(v) => {
-                      const nextKey = v as SortKey
-                      setSortBy(nextKey)
-                      setSortDir(nextKey === 'name' ? 'asc' : 'desc')
-                    }}
-                  >
-                    <DropdownMenuRadioItem value="updated">Last edited</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="name">Name (A–Z)</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="equations">Most equations</DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-
-          {/* Empty State */}
-          {filteredProjects.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/40 px-6 py-16 text-center">
-              <div className="grid size-11 place-items-center rounded-xl border border-border bg-muted/60 text-muted-foreground">
-                <Folder className="size-5" aria-hidden="true" />
-              </div>
-              <h2 className="mt-4 text-base font-semibold text-foreground">
-                {searchQuery || filterTab !== 'all' ? 'No matching projects' : 'No projects yet'}
-              </h2>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {searchQuery || filterTab !== 'all'
-                  ? 'Try clearing your search query or switching the status filter.'
-                  : 'Create a project to plot functions, inspect intersections, and persist your equations.'}
-              </p>
-              <div className="mt-5">
-                {searchQuery || filterTab !== 'all' ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setSearchQuery('')
-                      setFilterTab('all')
-                    }}
-                  >
-                    Reset filters
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-1.5">
-                    <CirclePlus className="size-4" aria-hidden="true" />
-                    <span>Create First Project</span>
-                  </Button>
-                )}
-              </div>
-            </div>
-          ) : viewMode === 'overview' ? (
-            /* Editorial Hairline Project Cards */
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {filteredProjects.map((project, idx) => (
-                <div
-                  key={project.id}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-[#e5e8ef] bg-white p-5 transition-colors duration-150 hover:border-[#cfd7e6] hover:bg-[#fafbfd]"
-                >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-[#3b588c] via-[#7fa7e6] to-[#f7b09c] opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-                  />
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <Link
-                        href={`/dashboard/${project.id}`}
-                        className="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c]"
-                      >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-md border border-[#dce3f0] bg-[#eef4fc] text-[#3b588c]">
-                          <Folder className="size-4" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <h2 className="truncate text-[14.5px] font-medium text-[#0a0a0a] group-hover:text-[#3b588c]">
-                            {project.name}
-                          </h2>
-                          <p className="text-[11px] text-[#8a94a6]">
-                            {String(idx + 1).padStart(2, '0')} · {formatRelativeDate(project.updatedAt)}
-                          </p>
-                        </div>
-                      </Link>
-
-                      {renderActionsMenu(project)}
-                    </div>
-
-                    <Link
-                      href={`/dashboard/${project.id}`}
-                      className="mt-4 block space-y-1.5 rounded-md"
-                    >
-                      {project.equations.length > 0 ? (
-                        project.equations.map((eq) => (
-                          <div
-                            key={eq.id}
-                            className="flex items-center gap-2 rounded-md border border-[#e5e8ef] bg-[#f7f9fc] px-2.5 py-1.5 font-mono text-xs text-[#0a0a0a]"
-                          >
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: eq.color }}
-                              aria-hidden="true"
-                            />
-                            <span className="truncate">{eq.expression}</span>
-                          </div>
-                        ))
-                      ) : (
-                        <div className="rounded-md border border-dashed border-[#e5e8ef] px-2.5 py-3 text-center text-xs text-[#8a94a6]">
-                          Empty canvas — click to plot
-                        </div>
-                      )}
-                    </Link>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-[#e5e8ef] pt-3 text-xs text-[#6b7280]">
-                    <span className="font-mono text-[11px] tabular-nums">
-                      {project.equationCount}{' '}
-                      {project.equationCount === 1 ? 'equation' : 'equations'}
-                    </span>
-                    <Link
-                      href={`/dashboard/${project.id}`}
-                      className="inline-flex items-center gap-1 font-medium text-[#0a0a0a] transition-colors hover:text-[#3b588c]"
-                    >
-                      <span>Open</span>
-                      <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
                 </div>
-              ))}
-            </div>
-          ) : viewMode === 'list' ? (
-            /* Panelo List View */
-            <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
-              <ul className="divide-y divide-[var(--hairline)]" role="list">
-                {filteredProjects.map((project) => (
-                  <li
-                    key={project.id}
-                    className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-foreground/[0.025]"
-                  >
-                    <Link
-                      href={`/dashboard/${project.id}`}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--tone-blue-border)] bg-[var(--tone-blue-bg)] text-[var(--tone-blue-fg)]">
-                        <Folder className="size-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium text-foreground group-hover:text-primary">
-                            {project.name}
-                          </span>
-                          <span className="shrink-0 rounded-md border border-[var(--hairline)] bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-                            {project.equationCount} eq
-                          </span>
-                        </div>
-                        {project.equations[0] && (
-                          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                            {project.equations[0].expression}
-                          </p>
-                        )}
-                      </div>
-                    </Link>
 
-                    <div className="flex items-center gap-3">
-                      <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex">
-                        <Clock className="size-3" aria-hidden="true" />
-                        {formatRelativeDate(project.updatedAt)}
-                      </span>
-                      {renderActionsMenu(project)}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            /* Panelo Classic Table View with Sortable Columns */
-            <div className="overflow-x-auto rounded-xl border border-border/80 bg-card shadow-2xs">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--hairline)] bg-muted/30 text-xs font-medium text-muted-foreground">
-                    <th className="px-4 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleTableSort('name')}
-                        className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
-                      >
-                        <span>Project</span>
-                        <ArrowUpDown className="size-3" aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th className="hidden px-4 py-2.5 md:table-cell">Primary Expression</th>
-                    <th className="px-4 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleTableSort('equations')}
-                        className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
-                      >
-                        <span>Equations</span>
-                        <ArrowUpDown className="size-3" aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th className="px-4 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleTableSort('updated')}
-                        className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
-                      >
-                        <span>Last Edited</span>
-                        <ArrowUpDown className="size-3" aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th className="w-12 px-4 py-2.5 text-right">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--hairline)]">
-                  {filteredProjects.map((project) => (
-                    <tr
-                      key={project.id}
-                      className="transition-colors hover:bg-foreground/[0.025]"
-                    >
-                      <td className="px-4 py-3 font-medium">
-                        <Link
-                          href={`/dashboard/${project.id}`}
-                          className="inline-flex items-center gap-2.5 text-foreground hover:text-primary"
-                        >
-                          <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          <span className="truncate">{project.name}</span>
-                        </Link>
-                      </td>
-                      <td className="hidden max-w-xs truncate px-4 py-3 font-mono text-xs text-muted-foreground md:table-cell">
-                        {project.equations[0] ? (
-                          <span className="inline-flex items-center gap-2">
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: project.equations[0].color }}
-                              aria-hidden="true"
-                            />
-                            <span className="truncate">{project.equations[0].expression}</span>
-                          </span>
-                        ) : (
-                          <span className="italic opacity-60">—</span>
+                <p role="status" className="sr-only">
+                  {search ? `${shown.length} graphs found` : ''}
+                </p>
+                {shown.length === 0 ? (
+                  <div className="py-16 text-center">
+                    <p className="text-[15px] text-[#374151]">Nothing matches “{query}”.</p>
+                    <Button variant="outline" className="mt-4 h-11" onClick={() => setQuery('')}>
+                      Clear search
+                    </Button>
+                  </div>
+                ) : (
+                  <ul
+                    className={cn(
+                      'mt-5',
+                      layout === 'grid'
+                        ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-4'
+                        : 'divide-y divide-[#e5e8ef] overflow-hidden rounded-xl border border-[#d5dbe6]'
+                    )}
+                  >
+                    {shown.map((project) => (
+                      <li
+                        key={project.id}
+                        className={cn(
+                          'group relative bg-white has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-[#3b588c]',
+                          layout === 'grid'
+                            ? 'overflow-hidden rounded-xl border border-[#d5dbe6] transition-colors hover:border-[#3b588c]'
+                            : 'flex items-center gap-3 p-2 hover:bg-[#f7f9fc]'
                         )}
-                      </td>
-                      <td className="px-4 py-3 tabular-nums text-muted-foreground">
-                        {project.equationCount}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        {formatRelativeDate(project.updatedAt)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {renderActionsMenu(project)}
-                      </td>
-                    </tr>
+                      >
+                        <GraphThumbnail
+                          equations={project.equations}
+                          viewport={project.viewport}
+                          params={project.params}
+                          className={
+                            layout === 'grid'
+                              ? 'aspect-[16/10] w-full border-b border-[#e5e8ef]'
+                              : 'h-14 w-20 shrink-0 rounded-md border border-[#e5e8ef]'
+                          }
+                        />
+                        <div className={cn('flex min-w-0 flex-1 items-center gap-1', layout === 'grid' && 'py-2 pr-1.5 pl-4')}>
+                          <div className="min-w-0 flex-1">
+                            <h2 className="truncate text-[15px] font-semibold group-hover:text-[#3b588c]">
+                              {/* The whole card opens the graph; the options button sits above it */}
+                              <Link href={`/dashboard/${project.id}`} className="outline-none after:absolute after:inset-0">
+                                {project.name}
+                              </Link>
+                            </h2>
+                            <p className="truncate text-[13px] text-[#4b5563]" suppressHydrationWarning>
+                              {editedAgo(project.updatedAt)} · {count(project)}
+                            </p>
+                          </div>
+                          <div className="relative z-10">{actions(project)}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+
+            {!search && (
+              <section aria-labelledby="starters" className={isEmpty ? 'mt-8' : 'mt-12'}>
+                <h2 id="starters" className={cn('font-semibold', isEmpty ? 'text-lg' : 'text-[15px]')}>
+                  {isEmpty ? 'Make your first graph' : 'Start from an example'}
+                </h2>
+                {isEmpty && (
+                  <p className="mt-1 max-w-xl text-[15px] text-[#4b5563]">
+                    Pick an example to change, or start blank. Everything saves by itself.
+                  </p>
+                )}
+                <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {starterData.map((starter) => (
+                    <li key={starter.name}>
+                      <button
+                        type="button"
+                        onClick={() => create(starter)}
+                        disabled={creating !== null}
+                        aria-busy={creating === starter.name}
+                        className={cn(
+                          'w-full cursor-pointer overflow-hidden rounded-xl border border-[#d5dbe6] bg-white text-left transition-colors hover:border-[#3b588c] disabled:cursor-default aria-busy:opacity-60',
+                          focusRing
+                        )}
+                      >
+                        <GraphThumbnail
+                          equations={starter.drawn}
+                          viewport={starter.viewport}
+                          params={starter.params}
+                          className="aspect-[3/2] w-full border-b border-[#e5e8ef]"
+                        />
+                        <span className="block px-3 pt-2 text-sm leading-tight font-medium">{starter.name}</span>
+                        <span className="block px-3 pt-0.5 pb-2.5 text-[13px] text-[#4b5563]">
+                          {creating === starter.name ? 'Opening…' : starter.hint}
+                        </span>
+                      </button>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                </ul>
+              </section>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Rename Project Dialog */}
-      <Dialog
-        open={Boolean(renameTarget)}
-        onOpenChange={(open) => {
-          if (!open) setRenameTarget(null)
-        }}
-      >
+      <Dialog open={renaming !== null} onOpenChange={(open) => !open && setRenaming(null)}>
         <DialogContent className="sm:max-w-md">
-          <form onSubmit={handleRenameSubmit}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const name = String(new FormData(e.currentTarget).get('name') ?? '')
+              if (renaming) run(() => renameProject(renaming.id, name), () => setRenaming(null))
+            }}
+          >
             <DialogHeader>
-              <DialogTitle>Rename Project</DialogTitle>
-              <DialogDescription>
-                Update the name for &ldquo;{renameTarget?.name}&rdquo;.
-              </DialogDescription>
+              <DialogTitle>Rename graph</DialogTitle>
+              <DialogDescription className="sr-only">Choose a new name</DialogDescription>
             </DialogHeader>
             <div className="space-y-2 py-5">
-              <Label htmlFor="rename-project-input">Project name</Label>
-              <PaneloInput
-                id="rename-project-input"
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
+              <Label htmlFor="rename-graph">Name</Label>
+              <Input
+                id="rename-graph"
+                name="name"
+                key={renaming?.id}
+                defaultValue={renaming?.name}
+                maxLength={120}
                 required
                 autoFocus
+                onFocus={(e) => e.target.select()}
+                className="h-11 text-base"
               />
             </div>
-            <DialogFooter className="gap-2 sm:gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setRenameTarget(null)}
-              >
+            <DialogFooter>
+              <Button type="button" variant="outline" className="h-11" onClick={() => setRenaming(null)}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={isRenaming || !renameValue.trim()}
-              >
-                {isRenaming ? 'Saving...' : 'Save Name'}
+              <Button type="submit" className="h-11" disabled={busy}>
+                {busy ? 'Saving…' : 'Save name'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
-        }}
-      >
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete Project</DialogTitle>
+            <DialogTitle>Delete “{deleting?.name}”?</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete &ldquo;{deleteTarget?.name}&rdquo;? This will
-              permanently remove all equations in this project.
+              {deleting?.equationCount
+                ? `Its ${count(deleting)} will be deleted too. This cannot be undone.`
+                : 'This cannot be undone.'}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 pt-2 sm:gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setDeleteTarget(null)}
-            >
-              Cancel
+          <DialogFooter>
+            {/* First in the dialog, so it gets focus and Enter does no harm */}
+            <Button type="button" variant="outline" className="h-11" onClick={() => setDeleting(null)}>
+              Keep it
             </Button>
             <Button
               type="button"
               variant="destructive"
-              disabled={isDeleting}
-              onClick={handleDeleteConfirm}
+              className="h-11"
+              disabled={busy}
+              onClick={() => deleting && run(() => deleteProject(deleting.id), () => setDeleting(null))}
             >
-              {isDeleting ? 'Deleting...' : 'Delete Project'}
+              {busy ? 'Deleting…' : 'Delete graph'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </main>
   )
 }

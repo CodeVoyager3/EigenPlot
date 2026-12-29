@@ -13,38 +13,43 @@ struct Point2D {
     double y;
 };
 
-// Interpolate zero-crossing along a cell edge and refine with 2 steps of 1D Newton-Raphson
+// Finds the zero crossing along a cell edge. On a ~3 px edge the first linear guess
+// is usually exact to a few hundredths of a pixel, so it is refined only when the
+// residual says it is not (the caller guarantees v1 and v2 have opposite signs).
 Point2D refine_edge_crossing(
     const std::vector<Instruction>& bc,
     const double* params,
     double x1, double y1, double v1,
     double x2, double y2, double v2
 ) {
+    const double range = std::fabs(v2 - v1);
+    double t1 = 0.0, t2 = 1.0;
     double t = 0.5;
-    double denom = v2 - v1;
-    if (std::fabs(denom) > 1e-12) {
-        t = std::clamp(-v1 / denom, 0.0, 1.0);
+    for (int iter = 0; iter < 4; ++iter) {
+        const double denom = v2 - v1;
+        t = std::fabs(denom) > 1e-300 ? t1 - v1 * (t2 - t1) / denom : 0.5 * (t1 + t2);
+        const double v = eval_scalar(bc, x1 + t * (x2 - x1), y1 + t * (y2 - y1), params);
+        if (!std::isfinite(v) || std::fabs(v) <= 0.02 * range) break;
+        if ((v > 0.0) == (v1 > 0.0)) {
+            t1 = t;
+            v1 = v;
+        } else {
+            t2 = t;
+            v2 = v;
+        }
     }
+    return {x1 + t * (x2 - x1), y1 + t * (y2 - y1)};
+}
 
-    double x = x1 + t * (x2 - x1);
-    double y = y1 + t * (y2 - y1);
-
-    // 2 iterations of directional Newton-Raphson along the edge vector (dx, dy)
-    double edx = x2 - x1;
-    double edy = y2 - y1;
-    for (int iter = 0; iter < 2; ++iter) {
-        Grad2D g = eval_grad_xy(bc, x, y, params);
-        if (!std::isfinite(g.val)) break;
-        double d_dt = g.dx * edx + g.dy * edy;
-        if (std::fabs(d_dt) < 1e-12) break;
-        double next_t = t - g.val / d_dt;
-        if (next_t < 0.0 || next_t > 1.0) break;
-        t = next_t;
-        x = x1 + t * edx;
-        y = y1 + t * edy;
+// Only these operations can produce a sign flip that is a pole rather than a curve.
+bool can_have_pole(const std::vector<Instruction>& bc) {
+    for (const auto& inst : bc) {
+        if (inst.op == OpCode::OP_DIV || inst.op == OpCode::OP_POW || inst.op == OpCode::OP_TAN ||
+            inst.op == OpCode::OP_LN || inst.op == OpCode::OP_LOG10) {
+            return true;
+        }
     }
-
-    return {x, y};
+    return false;
 }
 
 void emit_cell_segments(
@@ -53,13 +58,10 @@ void emit_cell_segments(
     const double* params,
     double x0, double y0,
     double x1, double y1,
+    double v00, double v10, double v11, double v01,
+    bool check_poles,
     std::vector<float>& out_segments
 ) {
-    double v00 = eval_scalar(bc, x0, y0, params);
-    double v10 = eval_scalar(bc, x1, y0, params);
-    double v11 = eval_scalar(bc, x1, y1, params);
-    double v01 = eval_scalar(bc, x0, y1, params);
-
     if (!std::isfinite(v00) || !std::isfinite(v10) || !std::isfinite(v11) || !std::isfinite(v01)) {
         return;
     }
@@ -75,8 +77,8 @@ void emit_cell_segments(
     }
 
     // Verify cell does not straddle a singularity/pole (e.g., 1/(x-y) = 0 false zero crossing)
-    Interval cell_iv = eval_interval(bc, Interval::range(x0, x1), Interval::range(y0, y1), params);
-    if (cell_iv.touches_pole) {
+    if (check_poles &&
+        eval_interval(bc, Interval::range(x0, x1), Interval::range(y0, y1), params).touches_pole) {
         return;
     }
 
@@ -136,6 +138,40 @@ void emit_cell_segments(
     }
 }
 
+// Cells per side of the sampled grid that replaces the last two quadtree levels.
+constexpr int kLeafGrid = 4;
+
+// Marches a kLeafGrid x kLeafGrid block. Neighbouring cells share corner values,
+// so this costs 25 evaluations instead of 64 plus an interval test per cell.
+void march_block(
+    const std::vector<Instruction>& bc,
+    const Viewport& vp,
+    const double* params,
+    double x0, double y0,
+    double x1, double y1,
+    bool check_poles,
+    std::vector<float>& out_segments
+) {
+    constexpr int kSide = kLeafGrid + 1;
+    double xs[kSide], ys[kSide], v[kSide][kSide];
+    for (int i = 0; i < kSide; ++i) {
+        const double t = static_cast<double>(i) / kLeafGrid;
+        xs[i] = x0 + t * (x1 - x0);
+        ys[i] = y0 + t * (y1 - y0);
+    }
+    for (int i = 0; i < kSide; ++i) {
+        for (int j = 0; j < kSide; ++j) {
+            v[i][j] = eval_scalar(bc, xs[i], ys[j], params);
+        }
+    }
+    for (int i = 0; i < kLeafGrid; ++i) {
+        for (int j = 0; j < kLeafGrid; ++j) {
+            emit_cell_segments(bc, vp, params, xs[i], ys[j], xs[i + 1], ys[j + 1],
+                               v[i][j], v[i + 1][j], v[i + 1][j + 1], v[i][j + 1], check_poles, out_segments);
+        }
+    }
+}
+
 void quadtree_visit(
     const std::vector<Instruction>& bc,
     const Viewport& vp,
@@ -143,6 +179,7 @@ void quadtree_visit(
     double x0, double y0,
     double x1, double y1,
     int depth,
+    bool check_poles,
     std::vector<float>& out_segments
 ) {
     Interval iv = eval_interval(bc, Interval::range(x0, x1), Interval::range(y0, y1), params);
@@ -154,17 +191,17 @@ void quadtree_visit(
     }
 
     if (depth <= 0) {
-        emit_cell_segments(bc, vp, params, x0, y0, x1, y1, out_segments);
+        march_block(bc, vp, params, x0, y0, x1, y1, check_poles, out_segments);
         return;
     }
 
     double xm = 0.5 * (x0 + x1);
     double ym = 0.5 * (y0 + y1);
 
-    quadtree_visit(bc, vp, params, x0, y0, xm, ym, depth - 1, out_segments);
-    quadtree_visit(bc, vp, params, xm, y0, x1, ym, depth - 1, out_segments);
-    quadtree_visit(bc, vp, params, x0, ym, xm, y1, depth - 1, out_segments);
-    quadtree_visit(bc, vp, params, xm, ym, x1, y1, depth - 1, out_segments);
+    quadtree_visit(bc, vp, params, x0, y0, xm, ym, depth - 1, check_poles, out_segments);
+    quadtree_visit(bc, vp, params, xm, y0, x1, ym, depth - 1, check_poles, out_segments);
+    quadtree_visit(bc, vp, params, x0, ym, xm, y1, depth - 1, check_poles, out_segments);
+    quadtree_visit(bc, vp, params, xm, ym, x1, y1, depth - 1, check_poles, out_segments);
 }
 
 } // namespace
@@ -175,10 +212,12 @@ void sample_implicit_quadtree(
     const double* params,
     std::vector<float>& out_segments
 ) {
-    // Divide screen into macro-blocks (~48x48 px each), then subdivide 4 levels down to ~3x3 px leaves
+    // Divide screen into macro-blocks (~48x48 px each), then 2 pruning levels
+    // (~12 px) and a 4x4 sampled block, giving ~3x3 px marching cells
     const int coarse_cols = std::max(16, static_cast<int>(vp.width_px / 48.0f));
     const int coarse_rows = std::max(16, static_cast<int>(vp.height_px / 48.0f));
-    const int max_depth = 4;
+    const int max_depth = 2;
+    const bool check_poles = can_have_pole(eq.bytecode);
 
     const double dx = (vp.x_max - vp.x_min) / coarse_cols;
     const double dy = (vp.y_max - vp.y_min) / coarse_rows;
@@ -189,7 +228,7 @@ void sample_implicit_quadtree(
         for (int j = 0; j < coarse_rows; ++j) {
             double y0 = vp.y_min + j * dy;
             double y1 = y0 + dy;
-            quadtree_visit(eq.bytecode, vp, params, x0, y0, x1, y1, max_depth, out_segments);
+            quadtree_visit(eq.bytecode, vp, params, x0, y0, x1, y1, max_depth, check_poles, out_segments);
         }
     }
 }
