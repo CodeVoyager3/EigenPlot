@@ -8,6 +8,7 @@ import { EigenMark } from '@/components/logo'
 import { FlipText } from '@/components/block/flip-text'
 import { HeroPrompt } from '@/components/landing/hero-prompt'
 import { useHydrated } from '@/hooks/use-hydrated'
+import { leaving, useScrollProgress } from '@/hooks/use-scroll-progress'
 import './runcycle-hero.css'
 
 const cssIdx = (i: number): React.CSSProperties =>
@@ -125,6 +126,7 @@ export default function HeroSection() {
   const { isSignedIn } = useAuth()
   const signedIn = useHydrated() && isSignedIn === true
   const heroRef = useRef<HTMLElement | null>(null)
+  useScrollProgress(heroRef, leaving)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const markRef = useRef<SVGSVGElement | null>(null)
   const navRef = useRef<HTMLElement | null>(null)
@@ -580,7 +582,7 @@ export default function HeroSection() {
       }
       if (lensEl) {
         const r = lensEl.getBoundingClientRect()
-        const o = hero.getBoundingClientRect()
+        const o = cv.getBoundingClientRect() // moves apart from the hero while scrolling
         if (r.width) {
           const to: Record<'x' | 'y' | 'w' | 'h', number> = {
             x: r.left - o.left,
@@ -633,7 +635,7 @@ export default function HeroSection() {
 
     addListener(hero, 'pointermove', (ev) => {
       const e = ev as PointerEvent
-      const r = hero.getBoundingClientRect()
+      const r = cv.getBoundingClientRect()
       const x = (e.clientX - r.left - ox) / k
       const y = (e.clientY - r.top) / k
       const now = performance.now()
@@ -655,7 +657,7 @@ export default function HeroSection() {
     addListener(hero, 'pointerdown', (ev) => {
       const e = ev as PointerEvent
       if (calm.matches || (e.target as HTMLElement)?.closest('a,button,.rc-menu')) return
-      const r = hero.getBoundingClientRect()
+      const r = cv.getBoundingClientRect()
       const x = (e.clientX - r.left - ox) / k
       const y = (e.clientY - r.top) / k
       let hit: BloomState | undefined

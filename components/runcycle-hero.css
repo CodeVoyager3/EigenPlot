@@ -810,6 +810,97 @@
   background: rgba(255, 255, 255, 0.88);
 }
 
+/* =========================================================
+   Scroll animations. useScrollProgress sets --p from 0 to 1; without it
+   (no script, reduced motion) everything rests in its final place.
+   `translate` and `scale` are used because `transform` is already taken.
+   ========================================================= */
+.rc-examples {
+  position: relative;
+  background: var(--rc-bg);
+}
+
+.rc-examples-stage {
+  display: flex;
+  flex-direction: column;
+  padding: 72px 28px 64px;
+}
+
+@media (max-width: 768px) {
+  .rc-examples-stage {
+    padding: 56px 20px;
+  }
+}
+
+@media (min-height: 620px) and (prefers-reduced-motion: no-preference) {
+  /* Pinned carousel: extra height to scroll through while the stage stays put */
+  .rc-examples {
+    height: calc(100svh * (1 + var(--steps) * var(--step)));
+  }
+
+  .rc-examples-stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    padding-block: clamp(20px, 4svh, 48px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Parallax hero: near things pass faster than the blossoms behind them */
+  .rc-hero .rc-scene {
+    translate: 0 calc(var(--p, 0) * 26svh);
+    will-change: translate;
+  }
+
+  /* The blossoms drift behind the text on the way, so they dim to keep it readable */
+  .rc-hero .rc-scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #22345a;
+    opacity: min(0.82, var(--p, 0) * 2.4);
+  }
+
+  .rc-hero .rc-mark {
+    translate: 0 calc(var(--p, 0) * 18svh);
+  }
+
+  .rc-hero .rc-cover-bottom {
+    translate: 0 calc(var(--p, 0) * -7svh);
+  }
+
+  /* Expanding frame. Scaled, not resized, so the graph is not redrawn on the way */
+  .rc-frame {
+    scale: calc(0.72 + 0.28 * var(--p, 1));
+    border-radius: calc(16px + 28px * (1 - var(--p, 1)));
+    transform-origin: 50% 0;
+    will-change: scale;
+  }
+
+  /* Staircase reveal: each column starts one step lower than the one before */
+  .rc-stairs > * {
+    --stair: 1;
+    translate: 0 calc(var(--stair) * 56px * (1 - var(--p, 1)));
+  }
+
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .rc-stairs > :nth-child(2n) {
+      --stair: 2.5;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .rc-stairs > :nth-child(3n + 2) {
+      --stair: 2.5;
+    }
+
+    .rc-stairs > :nth-child(3n) {
+      --stair: 4;
+    }
+  }
+}
+
 /* Architectural hairline grid cells */
 .rc-grid-cell {
   position: relative;
