@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import type { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
+import { logDatabaseError } from '@/lib/db-errors'
 import { MAX_EQUATIONS, parseChanges } from '@/lib/project-state'
 
 class SaveRefused extends Error {
@@ -88,7 +89,7 @@ export async function PATCH(
     if (err instanceof SaveRefused) {
       return NextResponse.json({ error: err.message }, { status: err.status })
     }
-    console.error('[autosave] Failed to save project:', err)
-    return NextResponse.json({ error: 'Could not save' }, { status: 500 })
+    const code = logDatabaseError('autosave', err)
+    return NextResponse.json({ error: `Could not save (Error ${code})` }, { status: 500 })
   }
 }

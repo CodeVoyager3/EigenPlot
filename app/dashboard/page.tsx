@@ -4,11 +4,12 @@ import { auth } from '@clerk/nextjs/server'
 import { MobileNav, Sidebar } from '@/components/dashboard/sidebar'
 import { ProjectsClient, type DashboardProject } from '@/components/dashboard/projects-client'
 import { db } from '@/lib/db'
+import { logDatabaseError } from '@/lib/db-errors'
 import { parseParams, parseViewport } from '@/lib/project-state'
 
 export const metadata: Metadata = { title: 'My graphs' }
 
-async function loadProjects(userId: string): Promise<DashboardProject[] | null> {
+async function loadProjects(userId: string): Promise<DashboardProject[] | { errorCode: string }> {
   try {
     const projects = await db.project.findMany({
       where: { userId },
@@ -37,8 +38,8 @@ async function loadProjects(userId: string): Promise<DashboardProject[] | null> 
       }
     })
   } catch (err) {
-    console.error('[DashboardPage] Failed to load projects:', err)
-    return null // shown as an error, never as "no graphs yet"
+    // Shown as an error, never as "no graphs yet"
+    return { errorCode: logDatabaseError('dashboard', err) }
   }
 }
 
@@ -48,10 +49,16 @@ export default async function DashboardPage() {
     redirect('/login')
   }
 
+  const loaded = await loadProjects(userId)
+
   return (
     <div className="flex h-dvh overflow-hidden bg-white text-[#0a0a0a]">
       <Sidebar />
-      <ProjectsClient projects={await loadProjects(userId)} menu={<MobileNav />} />
+      <ProjectsClient
+        projects={Array.isArray(loaded) ? loaded : null}
+        errorCode={Array.isArray(loaded) ? undefined : loaded.errorCode}
+        menu={<MobileNav />}
+      />
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/db'
+import { logDatabaseError } from '@/lib/db-errors'
 import { parseChanges } from '@/lib/project-state'
 
 export interface RecentProjectItem {
@@ -16,7 +17,9 @@ type ActionResult = { error?: string }
 type CreateResult = { id: string } | { error: string }
 
 const SIGNED_OUT = 'You are signed out. Sign in and try again.'
-const FAILED = 'Something went wrong on our side. Nothing was changed. Try again.'
+const failed = (where: string, err: unknown) => ({
+  error: `The database did not respond as expected, so nothing was changed. (Error ${logDatabaseError(where, err)})`,
+})
 const DEFAULT_NAME = 'Untitled graph'
 
 const cleanName = (name: unknown) =>
@@ -42,7 +45,7 @@ export async function getRecentProjects(limit = 5): Promise<RecentProjectItem[]>
       primaryColor: p.equations[0]?.color ?? null,
     }))
   } catch (err) {
-    console.error('[getRecentProjects]', err)
+    logDatabaseError('getRecentProjects', err)
     return []
   }
 }
@@ -95,8 +98,7 @@ export async function createProjectFromGraph(input: {
     revalidatePath('/dashboard')
     return { id: project.id }
   } catch (err) {
-    console.error('[createProjectFromGraph]', err)
-    return { error: FAILED }
+    return failed('createProjectFromGraph', err)
   }
 }
 
@@ -128,8 +130,7 @@ export async function duplicateProject(projectId: string): Promise<CreateResult>
     revalidatePath('/dashboard')
     return copy
   } catch (err) {
-    console.error('[duplicateProject]', err)
-    return { error: FAILED }
+    return failed('duplicateProject', err)
   }
 }
 
@@ -147,8 +148,7 @@ export async function renameProject(projectId: string, name: string): Promise<Ac
     revalidatePath('/dashboard')
     return {}
   } catch (err) {
-    console.error('[renameProject]', err)
-    return { error: FAILED }
+    return failed('renameProject', err)
   }
 }
 
@@ -160,7 +160,6 @@ export async function deleteProject(projectId: string): Promise<ActionResult> {
     revalidatePath('/dashboard')
     return {}
   } catch (err) {
-    console.error('[deleteProject]', err)
-    return { error: FAILED }
+    return failed('deleteProject', err)
   }
 }

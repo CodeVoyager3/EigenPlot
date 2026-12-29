@@ -88,10 +88,12 @@ function editedAgo(iso: string): string {
 
 export function ProjectsClient({
   projects,
+  errorCode,
   menu,
 }: {
   /** null when they could not be loaded. */
   projects: DashboardProject[] | null
+  errorCode?: string
   menu: ReactNode
 }) {
   const router = useRouter()
@@ -117,7 +119,7 @@ export function ProjectsClient({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement
-      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
+      if (((e.metaKey || e.ctrlKey) && e.key?.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
         e.preventDefault()
         searchRef.current?.focus()
       }
@@ -238,7 +240,7 @@ export function ProjectsClient({
           <div role="alert" className="mt-10 rounded-xl border border-[#d5dbe6] px-6 py-12 text-center">
             <h2 className="text-lg font-semibold">Your graphs could not be loaded</h2>
             <p className="mx-auto mt-1 max-w-md text-[15px] text-[#4b5563]">
-              They are still stored safely. This is usually a short connection problem.
+              The database did not respond as expected. Nothing has been deleted. (Error {errorCode})
             </p>
             <Button className="mt-5 h-11 px-5" onClick={() => router.refresh()}>
               Try again

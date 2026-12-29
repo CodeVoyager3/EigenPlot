@@ -98,18 +98,20 @@ export function Studio() {
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
+            // Autofill sends keydown events that have no key, whatever the types say
+            const key = (e.key as string | undefined)?.toLowerCase();
             const command = e.ctrlKey || e.metaKey;
-            if (command && e.key.toLowerCase() === 'z') {
+            if (command && key === 'z') {
                 // React owns these inputs, so the browser's own undo would do nothing useful
                 e.preventDefault();
                 if (e.shiftKey) redo();
                 else undo();
-            } else if (command && e.key.toLowerCase() === 'y') {
+            } else if (command && key === 'y') {
                 e.preventDefault();
                 redo();
             } else if (e.key === 'Escape' && isFullscreen) {
                 setIsFullscreen(false);
-            } else if (!command && !e.altKey && e.key.toLowerCase() === 'f' && !isTyping(e.target)) {
+            } else if (!command && !e.altKey && key === 'f' && !isTyping(e.target)) {
                 e.preventDefault();
                 toggleFullscreen();
             }
