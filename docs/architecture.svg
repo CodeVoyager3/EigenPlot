@@ -1,257 +1,122 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-  <defs>
-    <linearGradient id="accent-bar" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#3b588c"/>
-      <stop offset="55%" stop-color="#7fa7e6"/>
-      <stop offset="100%" stop-color="#dd6f86"/>
-    </linearGradient>
-
-    <linearGradient id="bg-subtle" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#f8fafd"/>
-    </linearGradient>
-
-    <linearGradient id="wasm-panel" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f1b30"/>
-      <stop offset="100%" stop-color="#142442"/>
-    </linearGradient>
-
-    <filter id="soft-shadow" x="-4%" y="-4%" width="108%" height="114%">
-      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f1b30" flood-opacity="0.06"/>
-    </filter>
-
-    <marker id="arrow-dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0a0a0a"/>
-    </marker>
-    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3b588c"/>
-    </marker>
-    <marker id="arrow-sky" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7fa7e6"/>
-    </marker>
-    <marker id="arrow-blossom" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#dd6f86"/>
-    </marker>
-  </defs>
-
-  <!-- Background -->
-  <rect width="1200" height="720" fill="url(#bg-subtle)"/>
-  <rect width="1200" height="4" fill="url(#accent-bar)"/>
-
-  <!-- Header -->
-  <g transform="translate(48, 28)">
-    <g transform="translate(0, 2) scale(0.42)" fill="#0a0a0a">
-      <path d="M4 8 H9 V56 H4 Z M13 8 H20 V56 H13 Z"/>
-      <path d="M24 8 H60 L53 19 H35 V26.5 H52 L47 37.5 H35 V45 H53 L60 56 H24 Z"/>
-    </g>
-    <text x="36" y="21" font-size="18" font-weight="600" letter-spacing="-0.02em" fill="#0a0a0a">EigenPlot</text>
-    <text x="124" y="21" font-size="18" font-weight="300" letter-spacing="-0.02em" fill="#6b7280">Engine &amp; AI Inference Architecture</text>
-    <text x="1104" y="19" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#8a94a6">C++20 WASM SIMD128 · FLAN-T5 INT8 ONNX · HUGGING FACE</text>
-    <line x1="0" y1="36" x2="1104" y2="36" stroke="#e5e8ef" stroke-width="1"/>
-  </g>
-
-  <!-- ==================== 01 / AI TRANSLATION PIPELINE (HUGGING FACE + RENDER) ==================== -->
-  <g transform="translate(48, 92)">
-    <text x="0" y="0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" letter-spacing="0.08em" fill="#dd6f86">01 / NATURAL-LANGUAGE TO EQUATION PIPELINE (HUGGING FACE · ONNX RUNTIME)</text>
-
-    <rect x="0" y="12" width="1104" height="174" rx="10" fill="#ffffff" stroke="#e5e8ef" stroke-width="1.2" filter="url(#soft-shadow)"/>
-
-    <!-- User Prompt Input -->
-    <g transform="translate(20, 34)">
-      <rect width="176" height="128" rx="8" fill="#fafbfd" stroke="#e5e8ef" stroke-width="1"/>
-      <text x="14" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#8a94a6">INPUT</text>
-      <text x="14" y="44" font-size="12.5" font-weight="600" fill="#0a0a0a">User Prompt</text>
-      <line x1="14" y1="56" x2="162" y2="56" stroke="#e5e8ef"/>
-      <text x="14" y="76" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#3b588c">"damped pendulum</text>
-      <text x="14" y="90" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#3b588c"> phase portrait"</text>
-      <text x="14" y="114" font-size="10" fill="#6b7280">or direct formula input</text>
-    </g>
-
-    <!-- Arrow Input -> Server Action -->
-    <path d="M 196 98 L 222 98" stroke="#dd6f86" stroke-width="1.6" marker-end="url(#arrow-blossom)"/>
-
-    <!-- Next.js Server Action Router -->
-    <g transform="translate(224, 34)">
-      <rect width="206" height="128" rx="8" fill="#fff5f7" stroke="#f0cbd3" stroke-width="1.2"/>
-      <text x="14" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#dd6f86">ROUTER</text>
-      <text x="14" y="44" font-size="12.5" font-weight="600" fill="#0a0a0a">ai-plot-action.ts</text>
-      <text x="14" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9" fill="#6b7280">generateEquationsFromPrompt()</text>
-      <line x1="14" y1="70" x2="192" y2="70" stroke="#f0cbd3"/>
-      <text x="14" y="88" font-size="10" fill="#4b5563">1. Tier 1: ONNX Model Service</text>
-      <text x="14" y="103" font-size="10" fill="#4b5563">2. Tier 2: Groq LLM fallback</text>
-      <text x="14" y="118" font-size="10" fill="#4b5563">3. Tier 3: Local intent parser</text>
-    </g>
-
-    <!-- Arrow Server Action -> Render ONNX -->
-    <path d="M 430 98 L 456 98" stroke="#dd6f86" stroke-width="1.6" marker-end="url(#arrow-blossom)"/>
-
-    <!-- Tier 1: Render FastAPI + Pure onnxruntime -->
-    <g transform="translate(458, 34)">
-      <rect width="256" height="128" rx="8" fill="#f7f9fc" stroke="#b9cbe8" stroke-width="1.2"/>
-      <rect width="256" height="3" rx="1.5" fill="#3b588c"/>
-      <text x="14" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#3b588c">TIER 1 · RENDER FREE TIER (512 MB)</text>
-      <text x="14" y="44" font-size="12.5" font-weight="600" fill="#0a0a0a">Flan-T5-Small ONNX Service</text>
-      <text x="14" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9" fill="#6b7280">ml/render-service/app.py · FastAPI</text>
-      <line x1="14" y1="70" x2="242" y2="70" stroke="#dce3f0"/>
-      <text x="14" y="88" font-size="10" fill="#4b5563">• Pure onnxruntime (no PyTorch)</text>
-      <text x="14" y="103" font-size="10" fill="#4b5563">• Dynamic INT8 quantized weights</text>
-      <text x="14" y="118" font-size="10" fill="#4b5563">• POST /translate → JSON equations</text>
-    </g>
-
-    <!-- Arrow HF <-> Render ONNX -->
-    <path d="M 744 98 L 716 98" stroke="#3b588c" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>
-
-    <!-- Hugging Face Hub Model Repo -->
-    <g transform="translate(746, 34)">
-      <rect width="206" height="128" rx="8" fill="#0a0a0a"/>
-      <text x="14" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#f7b09c">MODEL WEIGHTS</text>
-      <text x="14" y="44" font-size="12.5" font-weight="600" fill="#ffffff">Hugging Face Hub</text>
-      <text x="14" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9" fill="#93c5fd">flan-t5-eigenplot-onnx</text>
-      <line x1="14" y1="70" x2="192" y2="70" stroke="#2d3c56"/>
-      <text x="14" y="88" font-size="10" fill="#d1d5db">• encoder_model_quantized</text>
-      <text x="14" y="103" font-size="10" fill="#d1d5db">• decoder_with_past_quantized</text>
-      <text x="14" y="118" font-size="10" fill="#f7b09c">• ~80 MB total (MODEL_REPO)</text>
-    </g>
-
-    <!-- Arrow -> Supabase Cache / Training -->
-    <g transform="translate(968, 34)">
-      <rect width="116" height="60" rx="7" fill="#fafbfd" stroke="#e5e8ef" stroke-width="1"/>
-      <text x="10" y="20" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.8" fill="#3b588c">PROMPT CACHE</text>
-      <text x="10" y="36" font-size="10.5" font-weight="600" fill="#0a0a0a">Supabase SQL</text>
-      <text x="10" y="50" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.2" fill="#6b7280">prompt_cache.sql</text>
-
-      <rect y="68" width="116" height="60" rx="7" fill="#fafbfd" stroke="#e5e8ef" stroke-width="1"/>
-      <text x="10" y="88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.8" fill="#dd6f86">FINE-TUNE</text>
-      <text x="10" y="104" font-size="10.5" font-weight="600" fill="#0a0a0a">ml/train/</text>
-      <text x="10" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.2" fill="#6b7280">dataset.jsonl</text>
-    </g>
-  </g>
-
-  <!-- Connector: AI Pipeline -> C++ Engine -->
-  <path d="M 327 278 L 327 316" stroke="#dd6f86" stroke-width="1.8" marker-end="url(#arrow-blossom)"/>
-  <rect x="200" y="286" width="254" height="22" rx="11" fill="#fff5f7" stroke="#f0cbd3" stroke-width="1"/>
-  <text x="327" y="300.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.2" font-weight="600" fill="#dd6f86">{"equations": ["vec(y, -sin(x)-0.25*y)"]}</text>
-
-  <!-- ==================== 02 / C++20 WEBASSEMBLY GRAPHING ENGINE ==================== -->
-  <g transform="translate(48, 318)">
-    <text x="0" y="0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" letter-spacing="0.08em" fill="#3b588c">02 / C++20 WEBASSEMBLY SIMD128 GRAPHING ENGINE (engine/src/)</text>
-
-    <rect x="0" y="12" width="1104" height="224" rx="10" fill="url(#wasm-panel)" stroke="#3b588c" stroke-width="1.4" filter="url(#soft-shadow)"/>
-
-    <!-- Stage 1: Parser -->
-    <g transform="translate(20, 32)">
-      <rect width="194" height="140" rx="8" fill="#182a4a" stroke="#3b588c" stroke-width="1"/>
-      <text x="14" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#f7b09c">STAGE 1 · COMPILE ONCE</text>
-      <text x="14" y="44" font-size="13" font-weight="600" fill="#ffffff">Bytecode Compiler</text>
-      <text x="14" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#93c5fd">parser.cpp</text>
-      <line x1="14" y1="70" x2="180" y2="70" stroke="#2b4570"/>
-      <text x="14" y="88" font-size="10.2" fill="#cbd5e1">• Pratt / Shunting-Yard</text>
-      <text x="14" y="104" font-size="10.2" fill="#cbd5e1">• Flat stack bytecode tape</text>
-      <text x="14" y="120" font-size="10.2" fill="#cbd5e1">• Detects: y=f(x), F(x,y), r(θ),</text>
-      <text x="22" y="133" font-size="10" fill="#93c5fd">dy/dx, vec(P,Q)</text>
-    </g>
-
-    <path d="M 214 102 L 238 102" stroke="#7fa7e6" stroke-width="1.6" marker-end="url(#arrow-sky)"/>
-
-    <!-- Stage 2: SIMD128 VM -->
-    <g transform="translate(240, 32)">
-      <rect width="202" height="140" rx="8" fill="#182a4a" stroke="#3b588c" stroke-width="1"/>
-      <text x="14" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#f7b09c">STAGE 2 · EVALUATOR</text>
-      <text x="14" y="44" font-size="13" font-weight="600" fill="#ffffff">SIMD128 Virtual Machine</text>
-      <text x="14" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#93c5fd">vm.cpp · engine.hpp</text>
-      <line x1="14" y1="70" x2="188" y2="70" stroke="#2b4570"/>
-      <text x="14" y="88" font-size="10.2" fill="#cbd5e1">• 4× float v128 (-msimd128)</text>
-      <text x="14" y="104" font-size="10.2" fill="#cbd5e1">• Interval Arithmetic poles</text>
-      <text x="14" y="120" font-size="10.2" fill="#cbd5e1">• Dual-number autodiff f'(x)</text>
-      <text x="14" y="134" font-size="10" fill="#93c5fd">• Parameter table (params[26])</text>
-    </g>
-
-    <path d="M 442 102 L 466 102" stroke="#7fa7e6" stroke-width="1.6" marker-end="url(#arrow-sky)"/>
-
-    <!-- Stage 3: Specialized Solvers (3 stacked lanes) -->
-    <g transform="translate(468, 32)">
-      <rect width="388" height="140" rx="8" fill="#14233e" stroke="#4f73b3" stroke-width="1"/>
-      <text x="14" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#f7b09c">STAGE 3 · GEOMETRY, CALCULUS &amp; ODE SOLVERS</text>
-
-      <!-- Explicit & Calculus -->
-      <rect x="14" y="32" width="174" height="46" rx="6" fill="#1d3257" stroke="#3b588c"/>
-      <text x="24" y="51" font-size="11" font-weight="600" fill="#ffffff">Explicit &amp; Polar</text>
-      <text x="24" y="66" font-size="9.5" fill="#cbd5e1">Adaptive subdivision + poles</text>
-
-      <rect x="200" y="32" width="174" height="46" rx="6" fill="#1d3257" stroke="#3b588c"/>
-      <text x="210" y="51" font-size="11" font-weight="600" fill="#ffffff">Brent Calculus Solver</text>
-      <text x="210" y="66" font-size="9.5" fill="#cbd5e1">Roots, extrema &amp; intersections</text>
-
-      <!-- Implicit -->
-      <rect x="14" y="84" width="174" height="46" rx="6" fill="#1d3257" stroke="#3b588c"/>
-      <text x="24" y="103" font-size="11" font-weight="600" fill="#ffffff">implicit_quadtree.cpp</text>
-      <text x="24" y="118" font-size="9.5" fill="#cbd5e1">Quadtree + Marching + Newton</text>
-
-      <!-- Vector Field -->
-      <rect x="200" y="84" width="174" height="46" rx="6" fill="#1d3257" stroke="#3b588c"/>
-      <text x="210" y="103" font-size="11" font-weight="600" fill="#ffffff">vector_field.cpp</text>
-      <text x="210" y="118" font-size="9.5" fill="#cbd5e1">Dormand–Prince RK45 orbits</text>
-    </g>
-
-    <path d="M 856 102 L 880 102" stroke="#7fa7e6" stroke-width="1.6" marker-end="url(#arrow-sky)"/>
-
-    <!-- Stage 4: Zero-Copy Linear Memory Arena -->
-    <g transform="translate(882, 32)">
-      <rect width="202" height="140" rx="8" fill="#1e355b" stroke="#7fa7e6" stroke-width="1.3"/>
-      <text x="14" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#a7f3d0">STAGE 4 · FLAT C ABI</text>
-      <text x="14" y="44" font-size="13" font-weight="600" fill="#ffffff">Zero-Copy Arena</text>
-      <text x="14" y="60" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#93c5fd">wasm_api.cpp</text>
-      <line x1="14" y1="70" x2="188" y2="70" stroke="#3b588c"/>
-      <text x="14" y="88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.2" fill="#e2e8f0">g_vertex_buffer[]</text>
-      <text x="14" y="104" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.2" fill="#e2e8f0">g_feature_points[]</text>
-      <text x="14" y="122" font-size="9.8" fill="#a7f3d0">Pre-clipped (px, py) pairs</text>
-      <text x="14" y="135" font-size="9.5" fill="#cbd5e1">No embind copy overhead</text>
-    </g>
-
-    <!-- Bottom bar: Build output & mathjs fallback -->
-    <rect x="20" y="182" width="1064" height="36" rx="6" fill="#0d182b" stroke="#2d446e" stroke-width="1"/>
-    <text x="34" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#7fa7e6">EMCC OUTPUT</text>
-    <text x="122" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" fill="#cbd5e1">public/wasm/eigenplot_engine.wasm  +  lib/wasm/eigenplot_engine.mjs</text>
-    <text x="1070" y="204" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#f7b09c">-O3 -flto -msimd128</text>
-  </g>
-
-  <!-- Connectors: Row 2 -> Row 3 -->
-  <path d="M 983 554 L 983 590" stroke="#3b588c" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
-  <text x="973" y="576" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#3b588c">HEAPF32.subarray()</text>
-
-  <!-- ==================== 03 / CANVAS RENDERER & PERSISTENCE ==================== -->
-  <g transform="translate(48, 592)">
-    <!-- Zero-Copy Bridge + Canvas -->
-    <rect x="0" y="0" width="760" height="84" rx="10" fill="#ffffff" stroke="#b9cbe8" stroke-width="1.2" filter="url(#soft-shadow)"/>
-    <g transform="translate(18, 16)">
-      <rect width="234" height="52" rx="7" fill="#eef4fc" stroke="#b9cbe8"/>
-      <text x="12" y="22" font-size="11.5" font-weight="600" fill="#0a0a0a">lib/wasm-engine.ts</text>
-      <text x="12" y="39" font-size="9.8" fill="#4b5563">Zero-copy loader · mathjs fallback</text>
-    </g>
-    <path d="M 252 42 L 274 42" stroke="#3b588c" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
-    <g transform="translate(276, 16)">
-      <rect width="236" height="52" rx="7" fill="#0a0a0a"/>
-      <text x="12" y="22" font-size="11.5" font-weight="600" fill="#ffffff">GraphCanvas (rAF Loop)</text>
-      <text x="12" y="39" font-size="9.8" fill="#cbd5e1">Mutable viewportRef · 60–120 FPS</text>
-    </g>
-    <path d="M 512 42 L 534 42" stroke="#0a0a0a" stroke-width="1.5" marker-end="url(#arrow-dark)"/>
-    <g transform="translate(536, 16)">
-      <rect width="206" height="52" rx="7" fill="#f7f9fc" stroke="#e5e8ef"/>
-      <text x="12" y="22" font-size="11.5" font-weight="600" fill="#0a0a0a">Rendered Output</text>
-      <text x="12" y="39" font-size="9.8" fill="#4b5563">Curves · Pins · PNG · URL Share</text>
-    </g>
-
-    <!-- Persistence -->
-    <rect x="780" y="0" width="324" height="84" rx="10" fill="#ffffff" stroke="#e5e8ef" stroke-width="1.2" filter="url(#soft-shadow)"/>
-    <text x="798" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#3b588c">PERSISTENCE · PRISMA 7 + PG</text>
-    <text x="798" y="44" font-size="12" font-weight="600" fill="#0a0a0a">PostgreSQL (verify-full SSL)</text>
-    <text x="798" y="63" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" fill="#4b5563">Project(data: viewport) · Equation[]</text>
-  </g>
-
-  <!-- Footer -->
-  <g transform="translate(48, 696)">
-    <line x1="0" y1="0" x2="1104" y2="0" stroke="#e5e8ef" stroke-width="1"/>
-    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" fill="#8a94a6">EIGENPLOT · ENGINE &amp; AI INFERENCE ARCHITECTURE</text>
-    <text x="1104" y="16" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" fill="#8a94a6">docs/architecture.svg</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" font-family="ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">EigenPlot architecture</title>
+<desc id="d">In the browser, the studio passes plain words to a sentence translator and equations to the graph state. The graph state feeds a C++ WebAssembly engine that draws on a canvas, an autosave module and share links. Prompts the translator is unsure about go to a server action that asks two language models. Autosave calls a save route that writes to PostgreSQL. Clerk handles accounts.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1.5L8.5 5L1 8.5z" fill="#0a0a0a"/></marker></defs>
+<rect width="1200" height="800" rx="20" fill="#ffffff"/>
+<rect x="20" y="20" width="700" height="760" rx="16" fill="#f7f9fc" stroke="#d5dbe6"/><text x="40" y="49" font-size="16" font-weight="600" fill="#0a0a0a">In the browser</text>
+<rect x="752" y="20" width="208" height="510" rx="16" fill="#f7f9fc" stroke="#d5dbe6"/><text x="772" y="49" font-size="16" font-weight="600" fill="#0a0a0a">Next.js on Vercel</text>
+<rect x="992" y="20" width="188" height="510" rx="16" fill="#f7f9fc" stroke="#d5dbe6"/><text x="1012" y="49" font-size="16" font-weight="600" fill="#0a0a0a">Services</text>
+<g data-w="396" data-x="44"><rect x="44" y="68" width="396" height="86" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="58" y="93" font-size="15.5" font-weight="600" fill="#0a0a0a">Studio</text>
+<text x="58" y="112" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">components/studio/</text>
+<text x="58" y="131" font-size="13.5" fill="#374151">Equations, plain words, sliders, keypad, undo</text>
+</g>
+<g data-w="200" data-x="496"><rect x="496" y="68" width="200" height="104" rx="10" fill="#e6eefa" stroke="#2f5fb3" stroke-width="1.6"/>
+<text x="510" y="93" font-size="15.5" font-weight="600" fill="#0a0a0a">Sentence translator</text>
+<text x="510" y="112" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">lib/math-language.ts</text>
+<text x="510" y="131" font-size="13.5" fill="#374151">Answers in the browser</text>
+<text x="510" y="150" font-size="13.5" fill="#374151">when every word fits</text>
+</g>
+<g data-w="176" data-x="768"><rect x="768" y="68" width="176" height="104" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="782" y="93" font-size="15.5" font-weight="600" fill="#0a0a0a">Prompt action</text>
+<text x="782" y="112" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">ai-plot-action.ts</text>
+<text x="782" y="131" font-size="13.5" fill="#374151">Races two models,</text>
+<text x="782" y="150" font-size="13.5" fill="#374151">checks the answer</text>
+</g>
+<g data-w="156" data-x="1008"><rect x="1008" y="68" width="156" height="62" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="1022" y="93" font-size="15.5" font-weight="600" fill="#0a0a0a">Own model</text>
+<text x="1022" y="112" font-size="13.5" fill="#374151">Flan-T5 on Render</text>
+</g>
+<g data-w="156" data-x="1008"><rect x="1008" y="142" width="156" height="62" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="1022" y="167" font-size="15.5" font-weight="600" fill="#0a0a0a">Groq</text>
+<text x="1022" y="186" font-size="13.5" fill="#374151">After 0.9 s</text>
+</g>
+<g data-w="396" data-x="44"><rect x="44" y="232" width="396" height="86" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="58" y="257" font-size="15.5" font-weight="600" fill="#0a0a0a">Graph state</text>
+<text x="58" y="276" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">hooks/use-graph.tsx</text>
+<text x="58" y="295" font-size="13.5" fill="#374151">One source for the list, the canvas and saving</text>
+</g>
+<g data-w="200" data-x="496"><rect x="496" y="232" width="200" height="104" rx="10" fill="#e6eefa" stroke="#2f5fb3" stroke-width="1.6"/>
+<text x="510" y="257" font-size="15.5" font-weight="600" fill="#0a0a0a">Autosave</text>
+<text x="510" y="276" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">hooks/use-autosave.ts</text>
+<text x="510" y="295" font-size="13.5" fill="#374151">Sends only differences,</text>
+<text x="510" y="314" font-size="13.5" fill="#374151">keeps unsent edits</text>
+</g>
+<g data-w="176" data-x="768"><rect x="768" y="232" width="176" height="104" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="782" y="257" font-size="15.5" font-weight="600" fill="#0a0a0a">Save route</text>
+<text x="782" y="276" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">api/projects/…/state</text>
+<text x="782" y="295" font-size="13.5" fill="#374151">Checks the owner on</text>
+<text x="782" y="314" font-size="13.5" fill="#374151">every write</text>
+</g>
+<g data-w="156" data-x="1008"><rect x="1008" y="232" width="156" height="104" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="1022" y="257" font-size="15.5" font-weight="600" fill="#0a0a0a">PostgreSQL</text>
+<text x="1022" y="276" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">Supabase</text>
+<text x="1022" y="295" font-size="13.5" fill="#374151">Projects and</text>
+<text x="1022" y="314" font-size="13.5" fill="#374151">equations</text>
+</g>
+<rect x="44" y="384" width="396" height="236" rx="12" fill="#e6eefa" stroke="#2f5fb3" stroke-width="1.6"/><text x="58" y="409" font-size="15.5" font-weight="600" fill="#0a0a0a">Graph engine</text><text x="426" y="409" text-anchor="end" font-size="13.5" fill="#374151">C++20 in WebAssembly</text>
+<g data-w="368" data-x="58"><rect x="58" y="422" width="368" height="66" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="72" y="447" font-size="15.5" font-weight="600" fill="#0a0a0a">Parser</text>
+<text x="72" y="466" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">engine/src/parser.cpp</text>
+</g>
+<text x="412" y="447" text-anchor="end" font-size="13.5" fill="#374151">Text to bytecode, once</text>
+<g data-w="178" data-x="58"><rect x="58" y="516" width="178" height="90" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="72" y="541" font-size="15.5" font-weight="600" fill="#0a0a0a">Curve samplers</text>
+<text x="72" y="560" font-size="13.5" fill="#374151">Functions, relations,</text>
+<text x="72" y="579" font-size="13.5" fill="#374151">polar, fields</text>
+</g>
+<g data-w="178" data-x="248"><rect x="248" y="516" width="178" height="90" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="262" y="541" font-size="15.5" font-weight="600" fill="#0a0a0a">Points of interest</text>
+<text x="262" y="560" font-size="13.5" fill="#374151">Roots, peaks,</text>
+<text x="262" y="579" font-size="13.5" fill="#374151">crossings</text>
+</g>
+<g data-w="200" data-x="496"><rect x="496" y="384" width="200" height="86" rx="10" fill="#e6eefa" stroke="#2f5fb3" stroke-width="1.6"/>
+<text x="510" y="409" font-size="15.5" font-weight="600" fill="#0a0a0a">Share link</text>
+<text x="510" y="428" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">lib/graph-share.ts</text>
+<text x="510" y="447" font-size="13.5" fill="#374151">The graph is the link</text>
+</g>
+<g data-w="200" data-x="496"><rect x="496" y="532" width="200" height="88" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="510" y="557" font-size="15.5" font-weight="600" fill="#0a0a0a">mathjs fallback</text>
+<text x="510" y="576" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">lib/js-engine.ts</text>
+<text x="510" y="595" font-size="13.5" fill="#374151">Loaded only if needed</text>
+</g>
+<g data-w="396" data-x="44"><rect x="44" y="676" width="396" height="86" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="58" y="701" font-size="15.5" font-weight="600" fill="#0a0a0a">Canvas</text>
+<text x="58" y="720" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">components/graph/graph-canvas.tsx</text>
+<text x="58" y="739" font-size="13.5" fill="#374151">Curves on one layer, points and labels on another</text>
+</g>
+<g data-w="176" data-x="768"><rect x="768" y="410" width="176" height="104" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="782" y="435" font-size="15.5" font-weight="600" fill="#0a0a0a">Sign-in check</text>
+<text x="782" y="454" font-size="12.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#2f5fb3">proxy.ts</text>
+<text x="782" y="473" font-size="13.5" fill="#374151">My graphs needs an</text>
+<text x="782" y="492" font-size="13.5" fill="#374151">account</text>
+</g>
+<g data-w="156" data-x="1008"><rect x="1008" y="410" width="156" height="104" rx="10" fill="#ffffff" stroke="#c3cad8" stroke-width="1.2"/>
+<text x="1022" y="435" font-size="15.5" font-weight="600" fill="#0a0a0a">Clerk</text>
+<text x="1022" y="454" font-size="13.5" fill="#374151">Accounts and</text>
+<text x="1022" y="473" font-size="13.5" fill="#374151">sessions</text>
+</g>
+<path d="M440 111H490" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<text x="466" y="102" font-size="13" fill="#374151" text-anchor="middle" font-weight="500">words</text>
+<path d="M696 111H762" fill="none" stroke="#0a0a0a" stroke-width="1.7" stroke-dasharray='5 4' marker-end="url(#a)"/>
+<text x="729" y="102" font-size="13" fill="#374151" text-anchor="middle" font-weight="500">if unsure</text>
+<path d="M944 99H1002" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<path d="M944 160H972V173H1002" fill="none" stroke="#0a0a0a" stroke-width="1.7" stroke-dasharray='5 4' marker-end="url(#a)"/>
+<path d="M242 154V226" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<text x="250" y="196" font-size="13" fill="#374151" text-anchor="start" font-weight="500">equations</text>
+<path d="M560 172V202H390V226" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<text x="475" y="196" font-size="13" fill="#374151" text-anchor="middle" font-weight="500">equations</text>
+<path d="M440 262H490" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<path d="M440 298H468V427H490" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<path d="M696 284H762" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<text x="729" y="275" font-size="13" fill="#374151" text-anchor="middle" font-weight="500">changes</text>
+<path d="M944 284H1002" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<path d="M242 318V378" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<path d="M242 488V510H147V512" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<path d="M242 488V510H337V512" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<path d="M440 576H490" fill="none" stroke="#0a0a0a" stroke-width="1.7" stroke-dasharray='5 4' marker-end="url(#a)"/>
+<path d="M242 620V670" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<text x="250" y="650" font-size="13" fill="#374151" text-anchor="start" font-weight="500">line segments</text>
+<path d="M944 462H1002" fill="none" stroke="#0a0a0a" stroke-width="1.7"  marker-end="url(#a)"/>
+<g font-size="13.5" fill="#374151"><rect x="768" y="600" width="26" height="16" rx="4" fill="#e6eefa" stroke="#2f5fb3" stroke-width="1.6"/><text x="806" y="613">Core of the app</text><path d="M768 640H792" stroke="#0a0a0a" stroke-width="1.7" marker-end="url(#a)"/><text x="806" y="645">Always</text><path d="M768 672H792" stroke="#0a0a0a" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#a)"/><text x="806" y="677">Only when needed</text><text x="768" y="718">Drawing never touches the server. Only prompts the</text><text x="768" y="737">browser cannot read, saves and sign-in leave the page.</text></g>
 </svg>

@@ -45,6 +45,12 @@ interface GraphContextType {
     viewport: Viewport;
     /** Always what is on screen, including mid-gesture. Written by the canvas. */
     viewportRef: React.RefObject<Viewport>;
+    /** The address held a share link that could not be read. */
+    brokenLink: boolean;
+    /** The visitor's own graph was set aside and can be brought back. */
+    hasEarlierGraph: boolean;
+    openEarlierGraph: () => void;
+    forgetEarlierGraph: () => void;
     /** True once earlier work has been loaded, so new input lands after it. */
     restored: boolean;
     saveStatus: SaveStatus;
@@ -75,6 +81,8 @@ export const DEFAULT_VIEWPORT: Viewport = { xMin: -10, xMax: 10, yMin: -10, yMax
 export const MIN_SPAN = 1e-9;
 export const MAX_SPAN = 1e9;
 const GUEST_KEY = 'eigenplot:guest';
+/** A visitor's own graph, set aside when they start working on one from a link. */
+const EARLIER_KEY = 'eigenplot:guest-earlier';
 const HISTORY_LIMIT = 100;
 
 const newId = () =>
@@ -97,12 +105,12 @@ export function zoomViewport(vp: Viewport, factor: number, cx: number, cy: numbe
     };
 }
 
-/** The last graph a visitor drew on /calculator without an account. */
-function readGuestGraph(): GraphSnapshot | null {
+/** A graph kept in this browser for a visitor without an account; null when there is none. */
+function readGuestGraph(key = GUEST_KEY): GraphSnapshot | null {
     try {
-        const raw = JSON.parse(localStorage.getItem(GUEST_KEY) ?? 'null') as Record<string, unknown> | null;
+        const raw = JSON.parse(localStorage.getItem(key) ?? 'null') as Record<string, unknown> | null;
         const changes = raw && parseChanges({ upserts: raw.equations, deletes: [] });
-        if (!raw || !changes || changes.upserts.length === 0) return null;
+        if (!raw || !changes || !changes.upserts.some((e) => e.expression.trim())) return null;
         return {
             equations: changes.upserts,
             viewport: parseViewport(raw.viewport) ?? DEFAULT_VIEWPORT,
@@ -110,6 +118,15 @@ function readGuestGraph(): GraphSnapshot | null {
         };
     } catch {
         return null;
+    }
+}
+
+function writeGuestGraph(key: string, graph: GraphSnapshot | null) {
+    try {
+        if (graph) localStorage.setItem(key, JSON.stringify(graph));
+        else localStorage.removeItem(key);
+    } catch {
+        // Storage blocked: the graph simply will not survive a reload
     }
 }
 
@@ -136,6 +153,10 @@ export function GraphProvider({
     const viewportRef = useRef<Viewport>(viewport);
     const [restored, setRestored] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [brokenLink, setBrokenLink] = useState(false);
+    const [hasEarlierGraph, setHasEarlierGraph] = useState(false);
+    /** What a link opened. Until it is changed, the visitor's own graph stays as it was. */
+    const fromLink = useRef<HistoryEntry | null>(null);
 
     const snapshot = useMemo<GraphSnapshot>(
         () => ({ equations, viewport, params }),
@@ -168,6 +189,12 @@ export function GraphProvider({
                 // A new description from the home page starts a fresh graph
                 const fresh = new URLSearchParams(window.location.search).has('q');
                 const state = shared ?? (fresh ? null : readGuestGraph());
+                if (shared || fresh) {
+                    const opened = shared ?? initial.current.snapshot;
+                    fromLink.current = { equations: opened.equations, params: opened.params };
+                }
+                setBrokenLink(token !== null && !shared);
+                setHasEarlierGraph(readGuestGraph(EARLIER_KEY) !== null);
                 if (state) load(state);
             }
             if (active) setRestored(true);
@@ -180,12 +207,21 @@ export function GraphProvider({
 
     useEffect(() => {
         if (projectId || !restored) return;
+        const opened = fromLink.current;
+        if (opened) {
+            if (snapshot.equations === opened.equations && snapshot.params === opened.params) return;
+            // First change: from here on this is the visitor's graph, so keep the one it replaces
+            fromLink.current = null;
+            const earlier = readGuestGraph();
+            if (earlier) writeGuestGraph(EARLIER_KEY, earlier);
+            // Reloading must bring back the edited graph, not the link's original
+            const url = new URL(window.location.href);
+            url.searchParams.delete('s');
+            window.history.replaceState(null, '', url);
+        }
         const timer = setTimeout(() => {
-            try {
-                localStorage.setItem(GUEST_KEY, JSON.stringify(snapshot));
-            } catch {
-                // Storage blocked: the graph simply will not survive a reload
-            }
+            writeGuestGraph(GUEST_KEY, snapshot);
+            setHasEarlierGraph(readGuestGraph(EARLIER_KEY) !== null);
         }, 300);
         return () => clearTimeout(timer);
     }, [projectId, restored, snapshot]);
@@ -233,6 +269,24 @@ export function GraphProvider({
         [history]
     );
 
+    const openEarlierGraph = useCallback(() => {
+        const earlier = readGuestGraph(EARLIER_KEY);
+        if (!earlier) return;
+        // Swap rather than replace, so neither graph is lost
+        const here = state.current.equations.some((e) => e.expression.trim())
+            ? { ...state.current, viewport: viewportRef.current }
+            : null;
+        writeGuestGraph(EARLIER_KEY, here);
+        setHasEarlierGraph(here !== null);
+        setHistory({ past: [], future: [] });
+        load(earlier);
+    }, [load]);
+
+    const forgetEarlierGraph = useCallback(() => {
+        writeGuestGraph(EARLIER_KEY, null);
+        setHasEarlierGraph(false);
+    }, []);
+
     const append = useCallback(
         (expressions: string[]): string[] => {
             const list = [...state.current.equations];
@@ -277,6 +331,10 @@ export function GraphProvider({
             params,
             viewport,
             viewportRef,
+            brokenLink,
+            hasEarlierGraph,
+            openEarlierGraph,
+            forgetEarlierGraph,
             restored,
             saveStatus: status,
             retrySave: retry,
@@ -323,6 +381,7 @@ export function GraphProvider({
         [
             projectId, projectName, equations, params, viewport, restored, status, retry, isFullscreen,
             append, commit, patch, setViewport, travel, history,
+            brokenLink, hasEarlierGraph, openEarlierGraph, forgetEarlierGraph,
         ]
     );
 
