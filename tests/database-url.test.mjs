@@ -22,7 +22,10 @@ test('a stricter choice and other hosts are left alone', () => {
   assert.deepEqual(tls('postgresql://u:p@localhost/db'), [null, null]);
 });
 
-test('passwords survive', () => {
-  assert.equal(new URL(normalizeDatabaseUrl(supabase.replace('pw', 'a%40b%2Fc'))).password, 'a%40b%2Fc');
+test('special characters in the credentials survive', () => {
+  const encoded = encodeURIComponent('@/:#?');
+  const url = new URL(supabase);
+  url.password = encoded;
+  assert.equal(new URL(normalizeDatabaseUrl(url.href)).password, encoded);
   assert.equal(normalizeDatabaseUrl(undefined), '');
 });
