@@ -2,6 +2,7 @@
 // Run with ./engine/test.sh (builds with AddressSanitizer and UBSan).
 #include "engine.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -83,6 +84,22 @@ int main() {
     expect_value("-sin(x)^2", 1.0, -std::sin(1.0) * std::sin(1.0));
     expect_value("2x+1", 2.0, 5.0);
 
+    // Names run together split into known functions, constants and variables.
+    expect_value("xsin(x)", 2.0, 2.0 * std::sin(2.0));
+    expect_value("2pix", 2.0, 4.0 * 3.14159265358979323846);
+    expect_value("3xcos(x)", 1.0, 3.0 * std::cos(1.0));
+
+    // Reciprocal trig and log2 used to plot as products of letters (s*e*c*x).
+    expect_value("sec(x)", 1.0, 1.0 / std::cos(1.0));
+    expect_value("csc(x)", 1.0, 1.0 / std::sin(1.0));
+    expect_value("cot(x)", 1.0, 1.0 / std::tan(1.0));
+    expect_value("log2(x)", 8.0, 3.0);
+
+    // Words the engine does not know are errors, not silent letter products.
+    for (const char* bad : {"hello", "y = asinh(x)", "max(x)", "foo(x)"}) {
+        expect_type(bad, EquationType::EQ_INVALID);
+    }
+
     // Stack depth limit.
     expect_type(nested(kMaxStackDepth - 1), EquationType::EQ_EXPLICIT_Y);
     expect_type(nested(kMaxStackDepth), EquationType::EQ_INVALID);
@@ -109,6 +126,36 @@ int main() {
                           "dy/dx = x - y", "vec(-y, x)"}) {
         expect_samples(e);
     }
+
+    // A polar curve stays smooth when zoomed far in (it was a fixed 1000-gon).
+    {
+        const CompiledEquation eq = compile_expression(1, "r = 5");
+        const Viewport vp{4.99, 5.01, -0.01, 0.01, 1000.0f, 1000.0f};
+        std::vector<float> out;
+        sample_polar_curve(eq, vp, g_params, out);
+        double worst = 0.0;
+        for (size_t i = 0; i + 3 < out.size(); i += 4) {
+            const double mx = 0.5 * (out[i] + out[i + 2]) / 1000.0 * 0.02 + 4.99;
+            const double my = (1.0 - 0.5 * (out[i + 1] + out[i + 3]) / 1000.0) * 0.02 - 0.01;
+            worst = std::max(worst, std::fabs(std::hypot(mx, my) - 5.0) / 0.02 * 1000.0);
+        }
+        if (out.empty() || worst > 0.5) fail("r = 5", "polar curve is more than half a pixel off");
+    }
+
+    // The corner of |x| is a minimum, and coordinates keep double precision.
+    {
+        std::vector<double> features;
+        find_curve_features(compile_expression(1, "abs(x-1.23456789012)"),
+                            Viewport{-10.0, 10.0, -10.0, 10.0, 800.0f, 600.0f}, g_params, features);
+        bool found = false;
+        for (size_t i = 0; i + 4 < features.size(); i += 5) {
+            if (features[i + 4] == 1.0 && std::fabs(features[i + 2] - 1.23456789012) < 1e-6) found = true;
+        }
+        if (!found) fail("abs(x-1.23456789012)", "corner minimum not found");
+    }
+
+    // 0 * inf inside interval arithmetic must not prune visible cells.
+    expect_samples("x*asin(y/10) = 0.5");
 
     if (g_failures == 0) std::printf("All engine tests passed.\n");
     return g_failures == 0 ? 0 : 1;

@@ -1,5 +1,6 @@
 #include "engine.hpp"
 
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -14,7 +15,7 @@ namespace {
 
 std::unordered_map<int, eigenplot::CompiledEquation> g_equations;
 std::vector<float> g_vertex_buffer;
-std::vector<float> g_feature_buffer;
+std::vector<double> g_feature_buffer;
 double g_params[26] = {
     1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
     1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0
@@ -103,6 +104,14 @@ int engine_sample_equation(
     return static_cast<int>(g_vertex_buffer.size());
 }
 
+// Value of a compiled formula at (x, y), used to trace a curve under the cursor.
+EMSCRIPTEN_KEEPALIVE
+double engine_eval(int eq_id, double x, double y) {
+    auto it = g_equations.find(eq_id);
+    if (it == g_equations.end()) return std::numeric_limits<double>::quiet_NaN();
+    return eigenplot::eval_scalar(it->second.bytecode, x, y, g_params);
+}
+
 EMSCRIPTEN_KEEPALIVE
 const float* engine_get_vertex_buffer_ptr() {
     return g_vertex_buffer.data();
@@ -153,7 +162,7 @@ int engine_compute_intersections(
 }
 
 EMSCRIPTEN_KEEPALIVE
-const float* engine_get_feature_buffer_ptr() {
+const double* engine_get_feature_buffer_ptr() {
     return g_feature_buffer.data();
 }
 

@@ -158,7 +158,7 @@ void find_curve_features(
     const CompiledEquation& eq,
     const Viewport& vp,
     const double* params,
-    std::vector<float>& out_features
+    std::vector<double>& out_features
 );
 
 void find_curve_intersections(
@@ -166,7 +166,7 @@ void find_curve_intersections(
     const CompiledEquation& eq_b,
     const Viewport& vp,
     const double* params,
-    std::vector<float>& out_features
+    std::vector<double>& out_features
 );
 
 // Implicit Quadtree Marching Squares Solver (implicit_quadtree.cpp)

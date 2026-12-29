@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-mkdir -p "${REPO_ROOT}/lib/wasm" "${REPO_ROOT}/public/wasm"
+mkdir -p "${REPO_ROOT}/lib/wasm"
 
 echo "[EigenPlot Engine] Compiling C++20 graphing engine to WebAssembly (SIMD128 + LTO)..."
 
@@ -23,12 +23,13 @@ emcc \
   -s ENVIRONMENT="web,worker" \
   -s ALLOW_MEMORY_GROWTH=1 \
   -s INITIAL_MEMORY=16777216 \
-  -s EXPORTED_FUNCTIONS='["_engine_init","_engine_set_param","_engine_compile_equation","_engine_remove_equation","_engine_sample_equation","_engine_get_vertex_buffer_ptr","_engine_compute_features","_engine_compute_intersections","_engine_get_feature_buffer_ptr","_malloc","_free"]' \
-  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","HEAPF32"]' \
+  -s EXPORTED_FUNCTIONS='["_engine_init","_engine_set_param","_engine_compile_equation","_engine_remove_equation","_engine_sample_equation","_engine_eval","_engine_get_vertex_buffer_ptr","_engine_compute_features","_engine_compute_intersections","_engine_get_feature_buffer_ptr","_malloc","_free"]' \
+  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","HEAPF32","HEAPF64"]' \
   -o "${REPO_ROOT}/lib/wasm/eigenplot_engine.mjs"
 
-cp -f "${REPO_ROOT}/lib/wasm/eigenplot_engine.wasm" "${REPO_ROOT}/public/wasm/eigenplot_engine.wasm"
+# Shipped with the app, so it must not depend on the executable bit
+chmod 644 "${REPO_ROOT}/lib/wasm/eigenplot_engine.wasm"
 
 echo "[EigenPlot Engine] Build complete:"
 echo "  JS Glue : ${REPO_ROOT}/lib/wasm/eigenplot_engine.mjs"
-echo "  WASM Bin: ${REPO_ROOT}/public/wasm/eigenplot_engine.wasm"
+echo "  WASM Bin: ${REPO_ROOT}/lib/wasm/eigenplot_engine.wasm"
