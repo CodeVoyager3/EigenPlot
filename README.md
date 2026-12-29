@@ -184,6 +184,16 @@ npx prisma generate
 npx prisma db push
 ```
 
+### Using Supabase
+
+1. In the project's **SQL Editor**, run [`prisma/supabase-setup.sql`](prisma/supabase-setup.sql) once. It creates the tables and closes them to Supabase's public web API, which `prisma db push` does not do.
+2. Under **Connect**, copy the **Transaction pooler** string (port `6543`) into `DATABASE_URL`. The direct connection is IPv6-only, which Vercel cannot reach.
+3. For Prisma commands on your own computer, put the **Session pooler** string (port `5432`) into `DIRECT_URL`.
+
+Replace `[YOUR-PASSWORD]` with the database password, URL-encoding any special characters. The app turns on encryption for Supabase hosts by itself.
+
+If a later `prisma db push` adds a table, enable row level security on it as the script does.
+
 ### Saving fails
 
 The message shows an error code, and the server log (on Vercel: **Logs**) names the likely fix.

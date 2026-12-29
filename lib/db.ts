@@ -1,26 +1,7 @@
 import { Pool } from 'pg'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/client'
-
-function normalizeDatabaseUrl(rawUrl: string | undefined): string {
-  if (!rawUrl) return ''
-  try {
-    const parsed = new URL(rawUrl)
-    const sslMode = parsed.searchParams.get('sslmode')
-    const hasLibpqCompat = parsed.searchParams.get('uselibpqcompat') === 'true'
-
-    if (
-      !hasLibpqCompat &&
-      (sslMode === 'prefer' || sslMode === 'require' || sslMode === 'verify-ca')
-    ) {
-      parsed.searchParams.set('sslmode', 'verify-full')
-    }
-
-    return parsed.toString()
-  } catch {
-    return rawUrl
-  }
-}
+import { normalizeDatabaseUrl } from '@/lib/database-url'
 
 const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL)
 

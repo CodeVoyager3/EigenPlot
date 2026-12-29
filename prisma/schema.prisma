@@ -18,6 +18,8 @@ model Project {
   equations Equation[] // Relation to equations
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
+
+  @@index([userId, updatedAt]) // My graphs, newest first
 }
 
 model Equation {
@@ -30,4 +32,6 @@ model Equation {
   project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   createdAt  DateTime @default(now())
+
+  @@index([projectId, createdAt])
 }
