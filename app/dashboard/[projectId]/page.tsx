@@ -1,35 +1,17 @@
 import { db } from "@/lib/db";
-import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { WorkspaceSidebar } from "@/components/dashboard/workspace-sidebar";
-import { ControlPanel } from "@/components/dashboard/control-panel";
-import { VisualizationPane } from "@/components/dashboard/visualization-pane";
+import { Studio } from "@/components/studio/studio";
 import { redirect } from "next/navigation";
-import { GraphProvider, type Viewport } from "@/hooks/use-graph";
+import { GraphProvider } from "@/hooks/use-graph";
+import { parseParams, parseViewport } from "@/lib/project-state";
 import { auth } from "@clerk/nextjs/server";
 
-function parseInitialViewport(data: unknown): Viewport | undefined {
-    if (!data || typeof data !== "object") return undefined;
-    const vp = (data as { viewport?: unknown }).viewport;
-    if (!vp || typeof vp !== "object") return undefined;
-    const candidate = vp as Partial<Viewport>;
-    if (
-        typeof candidate.xMin === "number" &&
-        typeof candidate.xMax === "number" &&
-        typeof candidate.yMin === "number" &&
-        typeof candidate.yMax === "number" &&
-        Number.isFinite(candidate.xMin) &&
-        Number.isFinite(candidate.xMax) &&
-        Number.isFinite(candidate.yMin) &&
-        Number.isFinite(candidate.yMax)
-    ) {
-        return {
-            xMin: candidate.xMin,
-            xMax: candidate.xMax,
-            yMin: candidate.yMin,
-            yMax: candidate.yMax,
-        };
-    }
-    return undefined;
+export async function generateMetadata({ params }: { params: Promise<{ projectId: string }> }) {
+    const { projectId } = await params;
+    const { userId } = await auth();
+    const project = userId
+        ? await db.project.findFirst({ where: { id: projectId, userId }, select: { name: true } })
+        : null;
+    return { title: project?.name ?? "Project" };
 }
 
 export default async function ProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
@@ -58,19 +40,25 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
         redirect("/dashboard");
     }
 
-    const initialViewport = parseInitialViewport(project.data);
+    const data = (project.data ?? {}) as { viewport?: unknown; params?: unknown };
 
     return (
-        <DashboardShell>
-            <GraphProvider
-                initialEquations={project.equations}
-                initialViewport={initialViewport}
-                projectId={project.id}
-            >
-                <WorkspaceSidebar />
-                <ControlPanel />
-                <VisualizationPane />
-            </GraphProvider>
-        </DashboardShell>
+        <GraphProvider
+            key={project.id}
+            initialEquations={project.equations.map((e) => ({
+                id: e.id,
+                expression: e.expression,
+                color: e.color,
+                visible: e.visible,
+                createdAt: e.createdAt.getTime(),
+            }))}
+            initialViewport={parseViewport(data.viewport)}
+            initialParams={parseParams(data.params)}
+            projectId={project.id}
+            projectName={project.name}
+            updatedAt={project.updatedAt.getTime()}
+        >
+            <Studio />
+        </GraphProvider>
     );
 }

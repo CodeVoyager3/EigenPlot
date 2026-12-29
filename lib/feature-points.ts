@@ -1,6 +1,21 @@
-import * as math from 'mathjs';
 import type { Viewport } from '@/hooks/use-graph';
-import { FeaturePointType, type GraphFeaturePoint } from '@/lib/wasm-engine';
+import { INTERSECTION_COLOR } from '@/lib/graph-colors';
+
+export enum FeaturePointType {
+    ROOT = 0,
+    EXTREMUM = 1,
+    Y_INTERCEPT = 2,
+    INTERSECTION = 3,
+}
+
+export interface GraphFeaturePoint {
+    mathX: number;
+    mathY: number;
+    type: FeaturePointType;
+    color: string;
+    /** Expressions the point belongs to, so a pinned point can follow edits. */
+    source: string;
+}
 
 export interface CompiledExplicitFn {
     id: string;
@@ -44,8 +59,7 @@ function bisectRoot(
 
 function pushUniquePoint(
     out: GraphFeaturePoint[],
-    px: number,
-    py: number,
+    source: string,
     mathX: number,
     mathY: number,
     type: FeaturePointType,
@@ -62,8 +76,7 @@ function pushUniquePoint(
         }
     }
     out.push({
-        px,
-        py,
+        source,
         mathX: Math.abs(mathX) < 1e-9 ? 0 : mathX,
         mathY: Math.abs(mathY) < 1e-9 ? 0 : mathY,
         type,
@@ -71,59 +84,15 @@ function pushUniquePoint(
     });
 }
 
-export function compileExplicitForFeatures(
-    id: string,
-    expression: string,
-    color: string
-): CompiledExplicitFn | null {
-    const trimmed = expression.trim();
-    if (!trimmed) return null;
-
-    let rhs = trimmed;
-    if (trimmed.includes('=')) {
-        const parts = trimmed.split('=');
-        if (parts.length !== 2) return null;
-        const lhs = parts[0].trim().toLowerCase();
-        if (lhs === 'y' || lhs === 'f(x)' || lhs === 'g(x)' || lhs === 'h(x)') {
-            rhs = parts[1].trim();
-        } else {
-            // Implicit or vector field — handled separately
-            return null;
-        }
-    }
-
-    try {
-        const code = math.compile(rhs);
-        return {
-            id,
-            color,
-            evalX: (x: number) => {
-                try {
-                    const res = code.evaluate({ x, ln: Math.log, sgn: Math.sign });
-                    return typeof res === 'number' && Number.isFinite(res) ? res : NaN;
-                } catch {
-                    return NaN;
-                }
-            },
-        };
-    } catch {
-        return null;
-    }
-}
-
 export function computeJsFeaturePoints(
     curves: CompiledExplicitFn[],
-    vp: Viewport,
-    widthPx: number,
-    heightPx: number
+    vp: Viewport
 ): GraphFeaturePoint[] {
     const out: GraphFeaturePoint[] = [];
     const xSpan = vp.xMax - vp.xMin;
     const ySpan = vp.yMax - vp.yMin;
     if (xSpan <= 0 || ySpan <= 0) return out;
 
-    const toPxX = (x: number) => ((x - vp.xMin) / xSpan) * widthPx;
-    const toPxY = (y: number) => heightPx - ((y - vp.yMin) / ySpan) * heightPx;
 
     const samples = 240;
     const dx = xSpan / samples;
@@ -138,8 +107,7 @@ export function computeJsFeaturePoints(
             if (Number.isFinite(y0) && y0 >= vp.yMin && y0 <= vp.yMax) {
                 pushUniquePoint(
                     out,
-                    toPxX(0),
-                    toPxY(y0),
+                    curve.id,
                     0,
                     y0,
                     FeaturePointType.Y_INTERCEPT,
@@ -177,8 +145,7 @@ export function computeJsFeaturePoints(
                         if (Number.isFinite(ry) && Math.abs(ry) < ySpan * 1e-2) {
                             pushUniquePoint(
                                 out,
-                                toPxX(rx),
-                                toPxY(0),
+                                curve.id,
                                 rx,
                                 0,
                                 FeaturePointType.ROOT,
@@ -203,8 +170,7 @@ export function computeJsFeaturePoints(
                         if (Number.isFinite(ey) && ey >= vp.yMin && ey <= vp.yMax) {
                             pushUniquePoint(
                                 out,
-                                toPxX(ex),
-                                toPxY(ey),
+                                curve.id,
                                 ex,
                                 ey,
                                 FeaturePointType.EXTREMUM,
@@ -255,12 +221,11 @@ export function computeJsFeaturePoints(
                         ) {
                             pushUniquePoint(
                                 out,
-                                toPxX(ix),
-                                toPxY(iyA),
+                                `${cA.id}\n${cB.id}`,
                                 ix,
                                 iyA,
                                 FeaturePointType.INTERSECTION,
-                                '#10b981',
+                                INTERSECTION_COLOR,
                                 dedupTol
                             );
                         }
@@ -274,4 +239,41 @@ export function computeJsFeaturePoints(
     }
 
     return out;
+}
+
+/**
+ * Where an explicit curve crosses an implicit one (a line through a circle):
+ * walks y = f(x) and looks for sign changes of F(x, f(x)).
+ */
+export function explicitImplicitIntersections(
+    explicit: CompiledExplicitFn,
+    implicit: { id: string; evaluate: (x: number, y: number) => number },
+    vp: Viewport,
+    out: GraphFeaturePoint[]
+): void {
+    const xSpan = vp.xMax - vp.xMin;
+    const samples = 480;
+    const dx = xSpan / samples;
+    const along = (x: number) => implicit.evaluate(x, explicit.evalX(x));
+    let prevX = vp.xMin;
+    let prev = along(prevX);
+    for (let i = 1; i <= samples; i++) {
+        const x = vp.xMin + i * dx;
+        const value = along(x);
+        if (prev * value <= 0) {
+            const root = bisectRoot(along, prevX, x, prev, value, dx * 1e-9);
+            const y = root === null ? NaN : explicit.evalX(root);
+            const isCrossing =
+                root !== null &&
+                Math.abs(along(root)) <= 1e-3 * (Math.abs(prev) + Math.abs(value)) + 1e-12;
+            if (isCrossing && y >= vp.yMin && y <= vp.yMax) {
+                pushUniquePoint(
+                    out, `${explicit.id}\n${implicit.id}`, root, y,
+                    FeaturePointType.INTERSECTION, INTERSECTION_COLOR, xSpan * 1e-3
+                );
+            }
+        }
+        prevX = x;
+        prev = value;
+    }
 }
