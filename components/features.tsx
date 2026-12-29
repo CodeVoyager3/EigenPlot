@@ -1,3 +1,5 @@
+import { Staircase } from '@/components/landing/staircase'
+
 const FEATURES = [
   {
     title: 'Plain words or real notation',
@@ -32,14 +34,16 @@ export default function Features() {
         <h2 id="features-heading" className="rc-heading max-w-2xl">
           Less typing, <span className="rc-heading-accent">more seeing</span>
         </h2>
-        <dl className="mt-10 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="border-t-2 border-[#3b588c] pt-4">
-              <dt className="text-lg font-semibold tracking-tight">{f.title}</dt>
-              <dd className="mt-2 text-base leading-relaxed text-[#4b5563]">{f.text}</dd>
-            </div>
-          ))}
-        </dl>
+        <Staircase>
+          <dl className="rc-stairs mt-10 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((f) => (
+              <div key={f.title} className="border-t-2 border-[#3b588c] pt-4">
+                <dt className="text-lg font-semibold tracking-tight">{f.title}</dt>
+                <dd className="mt-2 text-base leading-relaxed text-[#4b5563]">{f.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </Staircase>
       </div>
     </section>
   )

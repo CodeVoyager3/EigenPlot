@@ -45,13 +45,19 @@ export function GraphThumbnail({
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d');
         if (!seen || !canvas || !ctx) return;
+        let drawnWidth = 0;
+        let drawnHeight = 0;
         const draw = () => {
             const dpr = Math.min(2, window.devicePixelRatio || 1);
             const width = Math.round(canvas.clientWidth * dpr);
             const height = Math.round(canvas.clientHeight * dpr);
             if (width === 0 || height === 0) return;
-            canvas.width = width;
-            canvas.height = height;
+            if (width === drawnWidth && height === drawnHeight) return;
+            drawnWidth = width;
+            drawnHeight = height;
+            // Assigning a size reallocates the canvas, even when it has not changed
+            if (canvas.width !== width) canvas.width = width;
+            if (canvas.height !== height) canvas.height = height;
             const vp = fitAspect(viewport, width, height);
             drawGrid(ctx, width, height, vp, { dpr, labels });
             graphEngine.setParams(params ?? {});
