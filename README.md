@@ -184,6 +184,17 @@ npx prisma generate
 npx prisma db push
 ```
 
+### Saving fails
+
+The message shows an error code, and the server log (on Vercel: **Logs**) names the likely fix.
+
+| Code | Cause | Fix |
+| --- | --- | --- |
+| `P2021` | The tables were never created in this database | `npx prisma db push` with that database's `DATABASE_URL` / `DIRECT_URL` |
+| `P1001` | Host not reachable: `DATABASE_URL` missing or wrong, or the database is paused | Set it for the Production environment and redeploy, or resume the database |
+| `P1000` | Wrong user name or password | Copy the connection string again; URL-encode special characters in the password |
+| `P1011` | The host uses a private certificate authority with `sslmode=require` | Add `uselibpqcompat=true&sslmode=require`: encrypted, but the server's identity is not verified |
+
 ### 4. Start the Development Server
 
 ```bash
