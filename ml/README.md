@@ -1,12 +1,12 @@
 # EigenPlot Small Math Translator (`Flan-T5-Small` ONNX INT8 → Render Free Tier)
 
-This folder contains the complete pipeline to train, quantize, and host a tiny (~80 MB) English-to-EigenPlot math equation model on **Render Free Tier (512 MB RAM)** with a **Supabase** prompt cache.
+This folder contains the complete pipeline to train, quantize, and host a tiny (~80 MB) English-to-EigenPlot math equation model on **Render Free Tier (512 MB RAM)**.
 
 ## Architecture
 
-1. **Tier 1 — Self-Hosted Small Model (`EIGENPLOT_MODEL_URL`)**: Fine-tuned `google/flan-t5-small` (80M params) quantized to **ONNX INT8 (~80 MB weights, ~180 MB RAM)** running on Render Free Tier via FastAPI + `onnxruntime`.
-2. **Tier 2 — Groq Fallback (`GROQ_API_KEY`)**: Instant fallback if Render is sleeping/cold-starting (>4.5s timeout) or not yet deployed.
-3. **Tier 3 — Built-in Deterministic Fallback**: Always works offline with 0 dependencies.
+1. **Built-in translator (`lib/math-language.ts`)**: runs in the browser and answers most prompts without a network call. The model below is asked only when it is not sure.
+2. **Self-hosted small model (`EIGENPLOT_MODEL_URL`)**: `google/flan-t5-small`, fine-tuned and quantized to **ONNX INT8 (~80 MB weights, ~180 MB RAM)**, running on Render's free plan with FastAPI and `onnxruntime`.
+3. **Groq (`GROQ_API_KEY`)**: asked as well when the small model has not answered within 0.9 s, for example while Render is waking up.
 
 ---
 
@@ -40,6 +40,8 @@ EIGENPLOT_MODEL_URL="https://eigenplot-math-translator.onrender.com"
 EIGENPLOT_MODEL_API_KEY="<same secret as Render>"
 ```
 
-## Step 5 (Optional): Enable Supabase Prompt Cache
+## Step 5 (Optional): Supabase Prompt Cache
+
+The app does not use this cache yet; the script is a starting point.
 
 Run `ml/supabase/prompt_cache.sql` in your Supabase SQL Editor to enable `pg_trgm` fuzzy + `pgvector` semantic caching.

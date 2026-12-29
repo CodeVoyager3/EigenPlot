@@ -1,261 +1,318 @@
 <div align="center">
-  <img src="public/eigenplot-mark.svg" alt="EigenPlot Logo" width="68" height="68" />
+  <img src="public/eigenplot-mark.svg" alt="" width="64" height="64" />
   <h1>EigenPlot</h1>
+  <p><strong>A graphing calculator that understands plain words.</strong></p>
   <p>
-    <strong>High-performance mathematical graphing and AI-assisted symbolic analysis.</strong><br />
-    Powered by a C++20 WebAssembly SIMD128 engine, a 3-tier AI expression translator, and a pure-light Swiss-editorial workspace built on Next.js 16.
+    <a href="https://eigenplot.vercel.app/calculator"><strong>Open the calculator</strong></a> ·
+    <a href="#how-it-works">How it works</a> ·
+    <a href="#run-it-yourself">Run it yourself</a> ·
+    <a href="#troubleshooting">Troubleshooting</a>
   </p>
-
   <p>
-    <img src="https://img.shields.io/badge/Next.js-16.1-000000?style=flat-square&logo=next.js&logoColor=white" alt="Next.js 16.1" />
+    <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js&logoColor=white" alt="Next.js 16" />
     <img src="https://img.shields.io/badge/React-19-3b588c?style=flat-square&logo=react&logoColor=white" alt="React 19" />
-    <img src="https://img.shields.io/badge/C%2B%2B20-WebAssembly%20SIMD128-3b588c?style=flat-square&logo=webassembly&logoColor=white" alt="C++20 WASM SIMD128" />
-    <img src="https://img.shields.io/badge/ONNX-Flan--T5--Small-dd6f86?style=flat-square" alt="ONNX Flan-T5-Small" />
+    <img src="https://img.shields.io/badge/C%2B%2B20-WebAssembly-3b588c?style=flat-square&logo=webassembly&logoColor=white" alt="C++20 compiled to WebAssembly" />
     <img src="https://img.shields.io/badge/Prisma-7-0a0a0a?style=flat-square&logo=prisma&logoColor=white" alt="Prisma 7" />
-    <img src="https://img.shields.io/badge/Clerk-Auth-3b588c?style=flat-square&logo=clerk&logoColor=white" alt="Clerk Auth" />
-  </p>
-
-  <p>
-    <a href="#architecture">Architecture</a> ·
-    <a href="#features">Features</a> ·
-    <a href="#supported-math-grammars">Math Grammars</a> ·
-    <a href="#getting-started">Getting Started</a> ·
-    <a href="#webassembly-engine">WASM Build</a> ·
-    <a href="#self-hosted-ai-model">AI Service</a>
+    <img src="https://github.com/CodeVoyager3/EigenPlot/actions/workflows/engine.yml/badge.svg" alt="Test status" />
   </p>
 </div>
 
----
-
-## Overview
-
-EigenPlot combines a deterministic, zero-copy **C++20 WebAssembly** rendering engine with **natural-language math synthesis** so students, educators, and researchers can plot explicit functions, implicit relations, polar curves, ODE slope fields, and RK45 phase portraits at 60–120 FPS.
-
-The interface follows a unified **pure-light Swiss-editorial** design system anchored by a geometric `EigenMark` SVG monogram, an interactive **WebGL blossom hero** with real-time Snell's-law liquid glass refraction dropdowns, and a distraction-free graphing studio.
-
----
-
-## Architecture
-
 <p align="center">
-  <img src="docs/architecture.svg" alt="EigenPlot System Architecture" width="100%" />
+  <img src="docs/images/studio.webp" alt="The calculator with a sine wave, a circle and a line. Their crossings are marked, and sliders for a and b sit under the equations." width="100%" />
 </p>
 
-### How the Engine &amp; AI Pipeline Work
+Type `y = a*sin(b*x)`, or write "circle with radius 3 centered at (1, 2)". EigenPlot draws it, marks where curves cross, and stays sharp while you zoom. The calculator is free to use without an account. With one, your graphs save themselves.
 
-1. **Natural-Language → Equation Pipeline (`app/dashboard/ai-plot-action.ts`, `ml/`)**
-   - **Tier 1 (Built-in translator, `lib/math-language.ts`)** — Runs in the browser in well under a millisecond with no network. It answers only when every number and meaningful word is understood, and otherwise passes the prompt on. `npm run test:language` scores it.
-   - **Tier 2 (Hugging Face + Render ONNX Service)** — Loads dynamic **INT8-quantized Flan-T5-Small ONNX** weights (~80 MB) from **Hugging Face Hub** (`MODEL_REPO`) and serves `POST /translate` via FastAPI + pure `onnxruntime` on Render Free Tier (no PyTorch at inference time, fits cleanly inside 512 MB RAM).
-   - **Tier 3 (Groq LLM)** — Asked as well when the self-hosted service has not answered within 0.9 s or is unset (`GROQ_API_KEY`). The first valid answer wins, results are checked before use, and repeats are cached in memory.
-   - **Optional Prompt Cache (`ml/supabase/prompt_cache.sql`)** — Caches repeated natural-language prompts in Supabase.
+## Contents
 
-2. **C++20 WebAssembly SIMD128 Engine (`engine/src/`)**
-   - **`parser.cpp`** — Pratt / Shunting-Yard compiler that parses each expression **once on edit** into a flat stack bytecode tape, classifying `y = f(x)`, `F(x, y) = 0`, `r = f(theta)`, `dy/dx`, and `vec(P, Q)`.
-   - **`vm.cpp`** — Evaluates 4 `float` coordinates per instruction (`-msimd128`), uses **Interval Arithmetic** to detect poles/asymptotes (`tan(x)`, `1/x`), and computes exact first derivatives with **Dual Numbers** + **Brent's method** roots, extrema, and intersections.
-   - **`implicit_quadtree.cpp`** — Interval-arithmetic **Quadtree Marching Squares** that prunes empty macro-cells before refining zero-crossing edges with Newton-Raphson steps.
-   - **`vector_field.cpp`** — Dormand–Prince **RK45** adaptive integrator for 1D ODE slope fields and 2D autonomous vector field streamlines.
-   - **`wasm_api.cpp`** — Flat C ABI exposing reusable `g_vertex_buffer` and `g_feature_points` Float32 arenas with zero `embind` copy overhead.
+- [What you can draw](#what-you-can-draw)
+- [What you can do](#what-you-can-do)
+- [How it works](#how-it-works)
+- [Speed](#speed)
+- [Run it yourself](#run-it-yourself)
+- [Deploy it](#deploy-it)
+- [Troubleshooting](#troubleshooting)
+- [Work on the code](#work-on-the-code)
+- [Limits](#limits)
 
-3. **Canvas renderer and saving**
-   - **`lib/graph-engine.ts`, `lib/graph-renderer.ts`, `components/graph/graph-canvas.tsx`** — One entry point for every graph on the site. Curves are sampled at full quality while moving; sampling gets coarser only if a frame misses its time budget. `mathjs` is downloaded only when WebAssembly is unavailable or a function needs it.
-   - **`hooks/use-autosave.ts` → `PATCH /api/projects/[id]/state`** — Saves the difference between the screen and what the server last confirmed. It retries, flushes when the tab closes, and keeps unsent edits in the browser until they arrive. The route checks ownership on every write.
-   - **PostgreSQL + Prisma 7** — `Project.data` holds the view and slider values; `Equation` rows hold the expressions.
+## What you can draw
 
----
-
-## Features
-
-| Area | Highlights |
-| --- | --- |
-| **Graphing Engine** | Explicit curves, implicit quadtree relations, polar curves, 1D ODE slope fields, 2D RK45 vector fields, 1:1 aspect ratio, real-time root/extremum/intersection dots with hover & pin tooltips. |
-| **Studio** | Graph and expressions side by side on wide screens and together on phones; math keypad, sliders for free letters, undo/redo, messages that say what is wrong with an equation, pinned points, share links and PNG download. |
-| **My graphs** | Thumbnails drawn by the real engine, search by name or equation, starter graphs, rename / duplicate / delete. |
-| **Landing page** | WebGL blossom hero with a box that graphs what you type, and live examples drawn by the calculator's own engine. |
-| **Accessibility** | The graph works from the keyboard: arrows pan, `+` / `-` zoom, `0` resets, `N` / `P` step through and read out points of interest, `Enter` pins one. No axe-core violations on any page from 320 px to desktop. `prefers-reduced-motion` is respected. |
-
----
-
-## Supported Math Grammars
-
-| Type | Example | Solver |
+| Kind | Type this | Or say this |
 | --- | --- | --- |
-| **Explicit** | `y = exp(-0.15*x) * sin(2.5*x)` | Adaptive subdivision + Interval pole clipper |
-| **Implicit** | `(x^2 + y^2 - 4)^3 = 4 * x^2 * y^3` | Interval Quadtree Marching Squares + Newton-Raphson |
-| **Polar** | `r = 5 * cos(5 * theta)` | Parametric θ-sampling |
-| **1D ODE Slope Field** | `dy/dx = sin(x) - 0.4*y` | Normalized direction grid + RK45 streamlines |
-| **2D Vector Field** | `vec(y, -sin(x) - 0.25*y)` | Dormand–Prince RK45 phase-portrait integration |
+| Function | `y = x^2 - 2x - 3` | "parabola with vertex (1, -4)" |
+| Relation | `x^2 + y^2 = 9` | "circle with radius 3" |
+| Polar curve | `r = 4cos(5theta)` | "rose with 5 petals" |
+| Slope field | `dy/dx = x - y` | "slope field of dy/dx = x - y" |
+| Vector field | `vec(y, -sin(x) - 0.25y)` | "pendulum phase portrait" |
 
----
+Write math the way you would on paper: `sin^2(x)`, `|x - 2|`, `3xcos(x)`, `2πx` and `√(x)` all work.
 
-## Project Structure
+**Functions:** `sin cos tan sec csc cot`, `asin acos atan`, `sinh cosh tanh`, `exp ln log10 log2`, `sqrt cbrt abs floor ceil sign`. `log` means the natural logarithm. **Constants:** `pi e tau phi`.
 
-```text
-eigenplot/
-├── app/
-│   ├── page.tsx                        # Editorial landing page & WebGL hero
-│   ├── layout.tsx                      # Root layout, ClerkProvider, pure-light theme lock
-│   ├── calculator/page.tsx             # Standalone graphing studio
-│   ├── login/[[...sign-in]]/page.tsx   # Clerk SignIn (with active-session redirect)
-│   ├── signup/[[...sign-up]]/page.tsx  # Clerk SignUp (with active-session redirect)
-│   ├── forgot-password/page.tsx        # Redirects to /login
-│   ├── sso-callback/page.tsx           # OAuth callback handler
-│   └── dashboard/
-│       ├── page.tsx                    # Projects workspace (guarded DB query)
-│       ├── actions.ts                  # Create, duplicate, rename, delete project actions
-│       ├── ai-plot-action.ts           # Sentence → equation (built-in → ONNX → Groq)
-│       └── [projectId]/page.tsx        # Project graphing workspace
-├── components/
-│   ├── hero-section.tsx                # WebGL blossom scene & liquid glass nav
-│   ├── runcycle-hero.css               # Scoped hero + Swiss-editorial landing tokens
-│   ├── logo.tsx                        # Geometric EigenMark SVG monogram & FlipText wordmark
-│   ├── features.tsx                    # Feature list
-│   ├── pricing.tsx                     # Plans
-│   ├── footer.tsx                      # Blossom-backed high-contrast footer
-│   ├── landing/                        # Hero prompt box & live engine examples
-│   ├── dashboard/
-│   │   ├── sidebar.tsx                 # Desktop navigation & mobile menu
-│   │   └── projects-client.tsx         # My graphs: thumbnails, search, starters
-│   ├── studio/                         # Studio layout, expression list, keypad, sliders, save status
-│   └── graph/graph-canvas.tsx          # Zero-copy WASM + rAF canvas renderer
-├── docs/
-│   └── architecture.svg                # System architecture diagram
-├── engine/
-│   ├── build-wasm.sh                   # Emscripten SIMD128 build script
-│   └── src/
-│       ├── engine.hpp                  # Bytecode, Interval, Dual, Grad2D, ABI types
-│       ├── parser.cpp                  # Pratt / Shunting-Yard expression compiler
-│       ├── vm.cpp                      # Scalar, SIMD128, Dual, Interval & Brent solvers
-│       ├── implicit_quadtree.cpp       # Interval Quadtree + Marching Squares
-│       ├── vector_field.cpp            # RK45 ODE & vector-field streamline solver
-│       └── wasm_api.cpp                # Flat C ABI exporting Float32 buffers
-├── ml/
-│   ├── render-service/                 # FastAPI + pure onnxruntime service (Render Free Tier)
-│   ├── supabase/prompt_cache.sql       # Optional prompt translation cache schema
-│   └── train/                          # Dataset generator & Flan-T5-Small fine-tuning scripts
-├── hooks/use-graph.tsx                 # GraphProvider context + debounced DB saves
-├── lib/
-│   ├── db.ts                           # Prisma 7 + pg Pool singleton (verify-full SSL)
-│   ├── feature-points.ts               # Root, extremum & intersection inspection helpers
-│   ├── graph-share.ts                  # Compressed URL state codec
-│   └── wasm-engine.ts                  # Zero-copy WASM loader & mathjs fallback bridge
-├── prisma/schema.prisma                # Project & Equation models
-├── public/
-│   ├── eigenplot-mark.svg              # Black-on-white SVG favicon
-│   └── hero/                           # Blossom artwork & Inter Display webfont
-└── proxy.ts                            # Clerk middleware protecting /dashboard
+Any other single letter becomes a slider, so `y = m*x + b` gives you one for `m` and one for `b`.
+
+## What you can do
+
+<img src="docs/images/phone.webp" alt="The calculator on a phone, with the graph above the list of equations" width="250" align="right" />
+
+- **Read exact points.** Roots, peaks and crossings are marked, including where a line meets a circle. Click one to pin its coordinates.
+- **Move sliders** and watch the graph change.
+- **Use it on a phone.** The graph and equations share the screen, with a math keypad.
+- **Undo anything**, including "Clear all".
+- **Share a graph.** The link holds the whole graph. People can open and change their own copy without an account, and yours stays as it was.
+- **Download a PNG** of the current view.
+- **Keep your work.** Graphs in an account save as you type. Without one, the last graph stays in your browser.
+
+### Keyboard
+
+Focus the graph with <kbd>Tab</kbd>, then:
+
+| Key | Action |
+| --- | --- |
+| Arrow keys | Move the view (<kbd>Shift</kbd> for bigger steps) |
+| <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> | Zoom in, zoom out, reset |
+| <kbd>N</kbd> <kbd>P</kbd> | Next or previous point, read aloud by screen readers |
+| <kbd>Enter</kbd> <kbd>Esc</kbd> | Pin the point, clear pins |
+
+Anywhere in the calculator, <kbd>F</kbd> shows only the graph and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.
+
+<br clear="right" />
+
+## How it works
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="Architecture: the browser translates words, compiles and draws graphs, and builds share links. The server handles unclear prompts, saves and sign-in, using two language models, PostgreSQL and Clerk." width="100%" />
+</p>
+
+Drawing happens entirely in the browser. The server is only needed for prompts the browser cannot read, for saved graphs and for accounts.
+
+### 1. Words become equations
+
+```mermaid
+flowchart LR
+  A["Your words"] --> B{"Is every number<br/>and word understood?"}
+  B -- "Yes" --> E["Equation"]
+  B -- "No" --> C["Ask our own model"]
+  C -- "No answer in 0.9 s" --> D["Ask Groq too"]
+  C --> F{"First usable<br/>answer"}
+  D --> F
+  F --> E
 ```
 
----
+[`lib/math-language.ts`](lib/math-language.ts) matches a sentence against known shapes and reads their numbers. It is deliberately strict. If a number or a meaningful word is left over, it does not guess, because a confident wrong graph is worse than a slower right one.
 
-## Getting Started
+Only then does the server action [`ai-plot-action.ts`](app/dashboard/ai-plot-action.ts) ask a language model. The self-hosted one gets a 0.9 second head start, and after that Groq is asked as well. Answers must pass a syntax check, repeated prompts come from memory, and the search stops after 6 seconds. If both models fail, a recognized shape is still drawn, with a note naming the words that were ignored.
 
-### 1. Install Dependencies
+### 2. Equations become bytecode
+
+[`parser.cpp`](engine/src/parser.cpp) turns an equation into a short list of instructions for a small stack machine. This happens once per edit, so moving the view never reads the text again. The parser also decides which kind of curve it is, and refuses unknown words instead of plotting `hello` as h·e·l·l·o.
+
+### 3. Bytecode becomes lines
+
+Each kind of curve has its own method:
+
+| Curve | Method |
+| --- | --- |
+| Function | Samples every 5 pixels, then splits wherever the curve bends. Interval arithmetic finds the gaps in `tan(x)` and `1/x`. |
+| Relation | Skips blocks where interval arithmetic proves there is no curve, then traces the rest in cells of about 3 pixels. |
+| Polar | Splits each arc until it is within half a pixel, so petals stay round at any zoom. |
+| Fields | Draws arrows on a fixed grid, and flow lines with an adaptive Dormand-Prince (RK45) solver. |
+
+Roots, peaks and crossings between functions come from exact derivatives (dual numbers) and Brent's method, in double precision. Crossings between a function and a relation are found by walking along the function.
+
+The results are read straight from WebAssembly memory without copying. Curves and points sit on separate canvas layers, so hovering never redraws a curve. If a frame takes too long while you move, the next one uses coarser sampling, and full quality returns when you stop.
+
+[mathjs](https://mathjs.org) is downloaded only if WebAssembly is unavailable or an equation needs a function the engine lacks, such as `max`.
+
+### 4. Graphs save themselves
+
+```mermaid
+sequenceDiagram
+  participant You
+  participant Browser
+  participant Server
+  participant DB as PostgreSQL
+  You->>Browser: Edit an equation
+  Browser->>Browser: Keep a local copy
+  Note over Browser: Wait 0.4 s for more typing
+  Browser->>Server: Send only what changed
+  Server->>Server: Is this your graph?
+  Server->>DB: Save everything or nothing
+  DB-->>Browser: Confirmed, local copy removed
+```
+
+[`use-autosave.ts`](hooks/use-autosave.ts) compares the screen with the last state the server confirmed, and sends the difference. Every retry works out that difference again, so nothing is applied twice.
+
+- **Closing the tab** sends the last change on the way out.
+- **Losing the connection** keeps changes in the browser. They are sent when it returns, or on your next visit.
+- **Someone else's graph** cannot be read or changed. The server checks the owner on every request.
+
+### 5. Links carry the graph
+
+[`graph-share.ts`](lib/graph-share.ts) compresses the equations, colors, slider values and view into the address itself (`/calculator?s=…`). The database keeps no copy, so a link cannot expire or be switched off, and **anyone who has it can read that graph**. Later changes to your graph do not change links you already sent.
+
+Opening a link leaves the visitor's own graph alone. If they edit the shared one, their earlier graph is set aside and can be brought back.
+
+## Speed
+
+Measured in headless Chromium at 1440 × 900 (double pixel density), on a machine without a graphics card. "Before" is the last version that ran without the WebAssembly engine.
+
+| | Before | Now |
+| --- | --- | --- |
+| Pause after zooming, `sin(x*y) = cos(x) + sin(y)` | 313 to 358 ms | 20 ms |
+| Pause after zooming, heart curve | 38 ms | 1.5 ms |
+| Curve pixels that differ while moving | 5 to 16% | 0 to 0.1% |
+| JavaScript for the first page | 510 KB | 372 KB |
+
+The built-in translator answered 98 of 98 prompts it was developed on. On 50 new ones it got 35 right, 1 wrong and passed 14 to a model. After covering the gaps that showed, it gets 48. `npm run test:language` prints today's score.
+
+## Run it yourself
+
+You need [Node.js](https://nodejs.org) 22.15 or newer, a PostgreSQL database and a free [Clerk](https://clerk.com) application.
+
+**1. Get the code**
 
 ```bash
+git clone https://github.com/CodeVoyager3/EigenPlot.git
+cd EigenPlot
 npm install
 ```
 
-### 2. Configure Environment Variables
-
-Create a `.env` file in the project root:
+**2. Create `.env`** in the project folder
 
 ```env
-# PostgreSQL (Prisma 7 + pg Pool)
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/eigenplot?sslmode=verify-full"
-DIRECT_URL="postgresql://USER:PASSWORD@HOST:5432/eigenplot?sslmode=verify-full"
+# Database
+DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/eigenplot"
+DIRECT_URL="postgresql://USER:PASSWORD@HOST:5432/eigenplot"
 
-# Clerk Authentication
+# Accounts (Clerk dashboard, API keys)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_..."
 CLERK_SECRET_KEY="sk_test_..."
-
-# Optional: Tier 1 — Self-hosted quantized Flan-T5-Small ONNX service
-EIGENPLOT_MODEL_URL="https://your-service.onrender.com"
-EIGENPLOT_MODEL_API_KEY="optional-bearer-token"
-
-# Optional: Tier 2 — Groq LLM API fallback
-GROQ_API_KEY="gsk_..."
-GROQ_MODEL="openai/gpt-oss-20b"
 ```
 
-### 3. Generate Prisma Client & Push Schema
+| Variable | Needed | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | The app's database connection |
+| `DIRECT_URL` | For Prisma commands | Connection used by `prisma db push`. Falls back to `DATABASE_URL` |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Yes | Accounts |
+| `GROQ_API_KEY`, `GROQ_MODEL` | No | Language model for prompts the browser cannot read |
+| `EIGENPLOT_MODEL_URL`, `EIGENPLOT_MODEL_API_KEY` | No | Your own copy of the [small model](ml/README.md) |
+| `NEXT_PUBLIC_SITE_URL` | No | Site address for link previews. Vercel sets this by itself |
+
+Never commit `.env`. Git already ignores it.
+
+**3. Create the tables**
 
 ```bash
-npx prisma generate
 npx prisma db push
 ```
 
-### Using Supabase
+For Supabase, use the script [described below](#supabase) instead.
 
-1. In the project's **SQL Editor**, run [`prisma/supabase-setup.sql`](prisma/supabase-setup.sql) once. It creates the tables and closes them to Supabase's public web API, which `prisma db push` does not do.
-2. Under **Connect**, copy the **Transaction pooler** string (port `6543`) into `DATABASE_URL`. The direct connection is IPv6-only, which Vercel cannot reach.
-3. For Prisma commands on your own computer, put the **Session pooler** string (port `5432`) into `DIRECT_URL`.
-
-Replace `[YOUR-PASSWORD]` with the database password, URL-encoding any special characters. The app turns on encryption for Supabase hosts by itself.
-
-If a later `prisma db push` adds a table, enable row level security on it as the script does.
-
-### Saving fails
-
-The message shows an error code, and the server log (on Vercel: **Logs**) names the likely fix.
-
-| Code | Cause | Fix |
-| --- | --- | --- |
-| `P2021` | The tables were never created in this database | `npx prisma db push` with that database's `DATABASE_URL` / `DIRECT_URL` |
-| `P1001` | Host not reachable: `DATABASE_URL` missing or wrong, or the database is paused | Set it for the Production environment and redeploy, or resume the database |
-| `P1000` | Wrong user name or password | Copy the connection string again; URL-encode special characters in the password |
-| `P1011` | The host uses a private certificate authority with `sslmode=require` | Add `uselibpqcompat=true&sslmode=require`: encrypted, but the server's identity is not verified |
-
-### 4. Start the Development Server
+**4. Start it**
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open <http://localhost:3000>. The compiled engine is in the repository, so you do not need a C++ compiler.
 
----
+## Deploy it
 
-## WebAssembly Engine
+### Vercel
 
-The compiled engine is committed in `lib/wasm/`, so nothing extra is needed to run or deploy the app. After changing `engine/src/`, rebuild it and commit both output files:
+Import the repository and add the variables above under **Settings → Environment Variables**, for **Production**. Changes to variables take effect after a redeploy.
 
-1. Install and activate the [Emscripten SDK (`emsdk`)](https://emscripten.org/docs/getting_started/downloads.html).
-2. Run:
+### Supabase
+
+1. Open the **SQL Editor** and run [`prisma/supabase-setup.sql`](prisma/supabase-setup.sql) once. It creates the tables and closes them to Supabase's public web API, which `prisma db push` does not do.
+2. Under **Connect**, copy the **Transaction pooler** string (port `6543`) into `DATABASE_URL`. The direct connection is IPv6-only, which Vercel cannot reach.
+3. For Prisma commands on your computer, put the **Session pooler** string (port `5432`) into `DIRECT_URL`.
+
+Replace `[YOUR-PASSWORD]` with the database password, URL-encoding any special characters. The app turns on encryption for Supabase by itself, without verifying the server's certificate, because Supabase uses a private certificate authority.
+
+If you add a table later, enable row level security on it as the script does.
+
+> [!NOTE]
+> Supabase pauses free projects after about a week of low activity. Saving then fails with `P1001` until you resume the project in its dashboard.
+
+## Troubleshooting
+
+When saving fails, the message shows a code. The server log (on Vercel: **Logs**) names the likely fix.
+
+| Code | Cause | Fix |
+| --- | --- | --- |
+| `P1001` | The database cannot be reached | Resume it if it is paused. Otherwise check that `DATABASE_URL` is set for Production, and redeploy |
+| `P2021` | The tables do not exist | Run the Supabase script, or `npx prisma db push` |
+| `P1000` | Wrong user name or password | Copy the connection string again and URL-encode special characters |
+| `P1011` | The certificate is not trusted | On hosts other than Supabase, end the string with `?uselibpqcompat=true&sslmode=require` |
+
+| Problem | Reason |
+| --- | --- |
+| "Sign in to save" | The session ended. Sign in again in the same browser and your changes are sent |
+| "Offline" | Changes are kept in the browser and sent when the connection returns |
+| A sentence is not understood | Name the curve and its numbers, or type the equation. Without a model key, only the built-in translator answers |
+
+## Work on the code
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Build for production |
+| `npm test` | Test typed math, share links, connection strings and sentence accuracy |
+| `npm run lint` | Check code style |
+| `./engine/test.sh` | Test the C++ engine with memory checks |
+| `./engine/test.sh fuzz 60` | Feed the engine random input for 60 seconds (needs clang) |
+
+GitHub Actions runs `npm test`, the engine tests and the fuzzer on every pull request.
+
+### Rebuild the engine
+
+Only needed after changing `engine/src/`. Install [Emscripten](https://emscripten.org/docs/getting_started/downloads.html), then:
 
 ```bash
 ./engine/build-wasm.sh
 ```
 
-This compiles `engine/src/*.cpp` with `-std=c++20 -O3 -flto -msimd128` and outputs:
-- `lib/wasm/eigenplot_engine.mjs`
-- `lib/wasm/eigenplot_engine.wasm`
+Commit both files it writes to `lib/wasm/`.
 
----
+### Where things are
 
-## Self-Hosted AI Model
+```text
+app/
+  page.tsx                  Landing page
+  calculator/               Calculator, no account needed
+  dashboard/                My graphs, one graph, and their server actions
+  api/projects/[id]/state/  Save route
+components/
+  studio/                   Calculator screen: equations, keypad, sliders, save status
+  graph/                    Canvas and thumbnails
+  landing/                  Hero prompt, live examples, scroll effects
+hooks/
+  use-graph.tsx             Graph state, undo, share links on arrival
+  use-autosave.ts           Saving
+lib/
+  math-language.ts          Words to equations
+  expression.ts             Notation clean-up, sliders, error messages
+  graph-engine.ts           Picks WebAssembly or mathjs
+  graph-renderer.ts         Grid and curves on canvas
+  graph-share.ts            Share links
+  wasm/                     Compiled engine
+engine/                     C++ source and tests
+ml/                         Training and hosting for the small language model
+prisma/                     Database schema and Supabase script
+tests/                      Tests run by npm test
+proxy.ts                    Sign-in check
+```
 
-The `ml/` directory contains a complete pipeline for running a lightweight **INT8-quantized Flan-T5-Small ONNX** translator (~80 MB) within a **512 MB RAM** Render Free Tier container using pure `onnxruntime` (no PyTorch at inference time):
+### The small language model
 
-- `ml/train/generate_dataset.py` — Synthesizes natural-language ↔ EigenPlot grammar pairs.
-- `ml/train/finetune_flan_t5.py` — Fine-tunes and dynamically quantizes `flan-t5-small` to INT8 ONNX.
-- `ml/render-service/` — Minimal FastAPI inference server (`Dockerfile`, `render.yaml`, `requirements.txt`).
-- `ml/supabase/prompt_cache.sql` — Optional Supabase table schema for caching prompt translations.
+[`ml/`](ml/README.md) trains and hosts a Flan-T5-Small model of about 80 MB that fits Render's free plan. It is optional. `ml/supabase/prompt_cache.sql` defines a prompt cache that the app does not use yet.
 
-See [`ml/README.md`](ml/README.md) for deployment details.
+## Limits
 
----
-
-## Scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start Next.js development server (Turbopack) |
-| `npm run build` | Generate Prisma Client and build production bundle |
-| `npm run start` | Start production server |
-| `npm run lint` | Run ESLint |
-
----
-
-<div align="center">
-  <sub>Built with precision · <code>∇ × F = 0</code> · <code>e^(iπ) + 1 = 0</code></sub>
-</div>
+- No inequalities, parametric curves, piecewise functions or 3D.
+- Sentences are understood in English only.
+- Roots, peaks and crossings are searched for in the visible area. Two that sit very close together may show as one until you zoom in.
+- Polar curves that never repeat, such as spirals, are drawn for six turns.
+- If one graph is open in two places, the newest save of each equation wins.
