@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
     Check, ChevronDown, ChevronUp, Download, Ellipsis, Home, Maximize2, Minimize2, Minus, Plus,
-    Redo2, Share2, Undo2,
+    Redo2, Share2, Undo2, X,
 } from 'lucide-react';
 import { MobileNav, Sidebar } from '@/components/dashboard/sidebar';
 import { GraphCanvas } from '@/components/graph/graph-canvas';
@@ -89,7 +89,8 @@ function ZoomControls() {
 export function Studio() {
     const {
         projectId, projectName, equations, params, viewportRef, setViewport, undo, redo, canUndo,
-        canRedo, isFullscreen, setIsFullscreen, toggleFullscreen,
+        canRedo, isFullscreen, setIsFullscreen, toggleFullscreen, brokenLink, hasEarlierGraph,
+        openEarlierGraph, forgetEarlierGraph,
     } = useGraph();
     const graphRef = useRef<HTMLDivElement>(null);
     const [keypadOpen, setKeypadOpen] = useState(false);
@@ -220,6 +221,22 @@ export function Studio() {
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </header>
+                )}
+                {brokenLink && (
+                    <p role="alert" className="border-b border-[#f0c4bf] bg-[#fdf3f2] px-4 py-2.5 text-sm text-[#8f1d14]">
+                        This share link is incomplete or damaged. Ask for it to be sent again.
+                    </p>
+                )}
+                {hasEarlierGraph && !isFullscreen && (
+                    <div role="status" className="flex items-center gap-1 border-b border-[#e5e8ef] bg-[#f5f8fe] py-1 pr-1.5 pl-4 text-sm">
+                        <span className="min-w-0 flex-1">Your earlier graph is kept.</span>
+                        <button type="button" onClick={openEarlierGraph} className={cn(textButton, 'text-[#2f5fb3] underline underline-offset-2')}>
+                            Switch to it
+                        </button>
+                        <button type="button" aria-label="Discard the earlier graph" onClick={forgetEarlierGraph} className={iconButton}>
+                            <X className="size-[18px]" aria-hidden="true" />
+                        </button>
+                    </div>
                 )}
                 {shared && !shared.copied && (
                     <div className="flex items-center gap-2 border-b border-[#e5e8ef] bg-[#f7f9fc] p-2 text-sm">

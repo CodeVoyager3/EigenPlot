@@ -28,37 +28,25 @@ function fromBase64Url(str: string): Uint8Array {
     return bytes;
 }
 
-async function compressDeflateRaw(input: Uint8Array): Promise<Uint8Array | null> {
-    if (typeof CompressionStream === 'undefined') return null;
+/**
+ * Runs bytes through a (de)compression stream; null when the browser lacks one or
+ * the data is damaged. The output has to be read while the input is written: waiting
+ * for the write to finish first never ends, because the stream is waiting for a reader.
+ */
+async function pipe(
+    input: Uint8Array,
+    create: () => CompressionStream | DecompressionStream
+): Promise<Uint8Array | null> {
     try {
-        const cs = new CompressionStream('deflate-raw');
-        const writer = cs.writable.getWriter();
-        const copy = new Uint8Array(input.byteLength);
-        copy.set(input);
-        await writer.write(copy);
-        await writer.close();
-        const buf = await new Response(cs.readable).arrayBuffer();
-        return new Uint8Array(buf);
+        const source = new Blob([new Uint8Array(input)]).stream();
+        return new Uint8Array(await new Response(source.pipeThrough(create())).arrayBuffer());
     } catch {
         return null;
     }
 }
 
-async function decompressDeflateRaw(input: Uint8Array): Promise<Uint8Array | null> {
-    if (typeof DecompressionStream === 'undefined') return null;
-    try {
-        const ds = new DecompressionStream('deflate-raw');
-        const writer = ds.writable.getWriter();
-        const copy = new Uint8Array(input.byteLength);
-        copy.set(input);
-        await writer.write(copy);
-        await writer.close();
-        const buf = await new Response(ds.readable).arrayBuffer();
-        return new Uint8Array(buf);
-    } catch {
-        return null;
-    }
-}
+const compress = (bytes: Uint8Array) => pipe(bytes, () => new CompressionStream('deflate-raw'));
+const decompress = (bytes: Uint8Array) => pipe(bytes, () => new DecompressionStream('deflate-raw'));
 
 /**
  * Encodes equations and viewport into a compact URL-safe token (`z.` prefix = deflate-raw, `r.` = raw UTF-8).
@@ -87,7 +75,7 @@ export async function encodeGraphState(
     };
 
     const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
-    const compressed = await compressDeflateRaw(jsonBytes);
+    const compressed = await compress(jsonBytes);
 
     if (compressed && compressed.length < jsonBytes.length) {
         return `z.${toBase64Url(compressed)}`;
@@ -101,7 +89,7 @@ export async function decodeGraphState(
     try {
         let jsonBytes: Uint8Array | null = null;
         if (token.startsWith('z.')) {
-            jsonBytes = await decompressDeflateRaw(fromBase64Url(token.slice(2)));
+            jsonBytes = await decompress(fromBase64Url(token.slice(2)));
         } else if (token.startsWith('r.')) {
             jsonBytes = fromBase64Url(token.slice(2));
         } else {
