@@ -7,7 +7,10 @@
     "build": "prisma generate && next build",
     "postinstall": "prisma generate",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "npm run test:expression && npm run test:language",
+    "test:expression": "node --no-warnings --test tests/expression.test.mjs",
+    "test:language": "node --no-warnings tests/math-language.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

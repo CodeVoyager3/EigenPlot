@@ -220,9 +220,11 @@ def gen_polar(rng: random.Random) -> tuple[str, list[str], str]:
     kind = rng.choice(["rose", "cardioid", "spiral", "limacon"])
 
     if kind == "rose":
-        petals = rng.choice([3, 4, 5, 6, 7])
+        petals = rng.choice([3, 4, 5, 7, 8, 9])
         r = rng.choice([3, 4, 5])
-        return f"{v} a {petals}-petal polar rose curve", [f"r = {r}*cos({petals}*theta)"], f"{petals}-petal polar rose."
+        # cos(k*theta) has k petals when k is odd, but 2k when k is even
+        k = petals if petals % 2 else petals // 2
+        return f"{v} a {petals}-petal polar rose curve", [f"r = {r}*cos({k}*theta)"], f"{petals}-petal polar rose."
 
     if kind == "cardioid":
         a = rng.choice([2, 3, 4])
