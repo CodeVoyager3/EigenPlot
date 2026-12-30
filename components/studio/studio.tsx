@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import {
-    Check, ChevronDown, ChevronUp, Download, Ellipsis, Home, Maximize2, Minimize2, Minus, Plus,
+    Check, ChevronDown, ChevronsDown, ChevronsUp, ChevronUp, Download, Ellipsis, Home, Maximize2, Minimize2, Minus, Plus,
     Redo2, Share2, Undo2, X,
 } from 'lucide-react';
 import { MobileNav, Sidebar } from '@/components/dashboard/sidebar';
@@ -253,7 +253,7 @@ export function Studio() {
                     </div>
                 )}
 
-                <main className="flex min-h-0 flex-1 flex-col-reverse landscape:flex-row lg:flex-row">
+                <main className="flex min-h-0 flex-1 flex-col-reverse [container-type:size] landscape:flex-row lg:flex-row">
                     {!isFullscreen && (
                         <StudioPanel expanded={expanded} setExpanded={setExpanded} keypadOpen={keypadOpen}>
                             <ExpressionPanel
@@ -275,6 +275,16 @@ export function Studio() {
     );
 }
 
+const BAR = 44;
+/** The graph always keeps at least this much height above the panel. */
+const MIN_GRAPH = 96;
+const TALLEST = '100dvh';
+
+/**
+ * Holds the expressions. On upright phones and tablets it sits under the graph and can be
+ * dragged taller or shorter by its top bar. Only the list changes size: the keypad keeps
+ * its own height, so it can never squeeze out the line being typed.
+ */
 function StudioPanel({
     expanded,
     setExpanded,
@@ -286,32 +296,104 @@ function StudioPanel({
     keypadOpen: boolean;
     children: ReactNode;
 }) {
+    const panelRef = useRef<HTMLDivElement>(null);
+    // Chosen list heights, remembered separately with and without the keypad
+    const [chosen, setChosen] = useState<{ keypad?: string; plain?: string }>({});
+    const mode = keypadOpen ? 'keypad' : 'plain';
+    const list = chosen[mode] ?? (keypadOpen ? 'max(108px, 26dvh - 60px)' : '46dvh - 120px');
+    const tall = expanded && chosen[mode] === TALLEST;
+
+    const drag = useRef<{ y: number; height: number; list: number; moved: boolean } | null>(null);
+    const swallowClick = useRef(false);
+
+    const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+        swallowClick.current = false;
+        if (e.button !== 0 || !panelRef.current) return;
+        drag.current = { y: e.clientY, height: panelRef.current.offsetHeight, list: Infinity, moved: false };
+    };
+
+    const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+        const d = drag.current;
+        const panel = panelRef.current;
+        if (!d || !panel?.parentElement) return;
+        const up = d.y - e.clientY;
+        if (!d.moved) {
+            if (Math.abs(up) < 6) return;
+            d.moved = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setExpanded(true);
+        }
+        const footer = parseFloat(panel.style.getPropertyValue('--footer')) || 0;
+        const room = panel.parentElement.clientHeight - BAR - footer;
+        d.list = Math.min(d.height + up - BAR - footer, room - MIN_GRAPH);
+        setChosen((c) => ({ ...c, [mode]: `${Math.max(0, Math.round(d.list))}px` }));
+    };
+
+    const onPointerEnd = () => {
+        const d = drag.current;
+        drag.current = null;
+        if (!d?.moved) return;
+        swallowClick.current = true;
+        // Pulled down past the list: put it away, and open at the usual height next time
+        if (d.list < 24) {
+            setExpanded(false);
+            setChosen((c) => ({ ...c, [mode]: undefined }));
+        }
+    };
+
     return (
         <div
+            ref={panelRef}
+            style={{ '--list': list } as CSSProperties}
             className={cn(
                 'relative flex min-h-0 shrink-0 flex-col border-[#c3cad8] max-lg:portrait:border-t',
-                'landscape:w-[min(46%,340px)] landscape:border-r lg:w-[340px]! lg:border-r xl:w-[380px]!',
-                expanded
-                    ? keypadOpen
-                        ? 'max-lg:portrait:h-[min(64%,480px)]'
-                        : 'max-lg:portrait:h-[46%]'
-                    : 'max-lg:portrait:h-11'
+                'landscape:w-[min(46%,340px)] landscape:border-r lg:w-[340px]! lg:border-r xl:w-[380px]!'
             )}
         >
-            <button
-                type="button"
-                aria-expanded={expanded}
-                aria-controls="expression-panel"
-                onClick={() => setExpanded(!expanded)}
-                className="flex h-11 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 bg-white text-[13px] font-medium text-[#374151] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3b588c] landscape:hidden lg:hidden"
+            <div
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerEnd}
+                onPointerCancel={onPointerEnd}
+                onClickCapture={(e) => {
+                    if (!swallowClick.current) return;
+                    swallowClick.current = false;
+                    e.preventDefault();
+                    e.stopPropagation();
+                }}
+                className="relative flex h-11 w-full shrink-0 cursor-row-resize touch-none items-stretch bg-white pl-11 text-[#374151] select-none landscape:hidden lg:hidden"
             >
-                {expanded ? (
-                    <ChevronDown className="size-4" aria-hidden="true" />
-                ) : (
-                    <ChevronUp className="size-4" aria-hidden="true" />
-                )}
-                {expanded ? 'Hide expressions' : 'Show expressions'}
-            </button>
+                <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-[#aab3c5]" />
+                <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-controls="expression-panel"
+                    onClick={() => setExpanded(!expanded)}
+                    className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 pt-1.5 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3b588c]"
+                >
+                    {expanded ? (
+                        <ChevronDown className="size-4" aria-hidden="true" />
+                    ) : (
+                        <ChevronUp className="size-4" aria-hidden="true" />
+                    )}
+                    {expanded ? 'Hide expressions' : 'Show expressions'}
+                </button>
+                <button
+                    type="button"
+                    aria-label={tall ? 'Make the list shorter' : 'Make the list taller'}
+                    onClick={() => {
+                        setExpanded(true);
+                        setChosen((c) => ({ ...c, [mode]: tall ? undefined : TALLEST }));
+                    }}
+                    className="grid w-11 cursor-pointer place-items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3b588c]"
+                >
+                    {tall ? (
+                        <ChevronsDown className="size-5" aria-hidden="true" />
+                    ) : (
+                        <ChevronsUp className="size-5" aria-hidden="true" />
+                    )}
+                </button>
+            </div>
             <div
                 id="expression-panel"
                 className={cn('min-h-0 flex-1', !expanded && 'max-lg:portrait:hidden')}
