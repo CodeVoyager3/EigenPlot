@@ -18,6 +18,11 @@ const EXAMPLES = [
     'Pendulum phase portrait',
 ];
 
+const SLIDER_EXAMPLE = { expression: 'y = a*sin(b*x)', params: { a: 2, b: 1.5 } };
+
+const exampleButton =
+    'min-h-10 cursor-pointer rounded-lg border border-[#c3cad8] bg-white px-3 py-2 text-left text-[13px] font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c]';
+
 const button =
     'inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium text-[#374151] hover:bg-[#e8ecf3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c]';
 
@@ -109,6 +114,12 @@ export function ExpressionPanel({
             }
         }
         setMessage({ text: result.summary, ok });
+    };
+
+    const showSliders = () => {
+        for (const [letter, value] of Object.entries(SLIDER_EXAMPLE.params)) setParam(letter, value);
+        addEquations([SLIDER_EXAMPLE.expression]);
+        setMessage({ text: 'Drag the sliders for a and b to change the wave.', ok: true });
     };
 
     // Arriving from the home page with a description: draw it once the panel is ready
@@ -284,14 +295,27 @@ export function ExpressionPanel({
                                     <button
                                         type="button"
                                         onClick={() => void plotWords(example)}
-                                        className="min-h-10 cursor-pointer rounded-lg border border-[#c3cad8] bg-white px-3 py-2 text-left text-[13px] font-medium text-[#0a0a0a] hover:border-[#3b588c] hover:bg-[#eef4fc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b588c]"
+                                        className={exampleButton}
                                     >
                                         {example}
                                     </button>
                                 </li>
                             ))}
+                            <li>
+                                <button type="button" onClick={showSliders} className={exampleButton}>
+                                    Sine wave with sliders
+                                </button>
+                            </li>
                         </ul>
                     </div>
+                )}
+
+                {letters.length === 0 && !(keypadOpen && touch) && (
+                    <p className="px-4 pt-1 pb-3 text-[13px] leading-5 text-[#4b5563]">
+                        Use a letter for a number, like <code className="font-mono text-[#0a0a0a]">a</code> in{' '}
+                        <code className="font-mono whitespace-nowrap text-[#0a0a0a]">y = a*x</code>, to get a slider you
+                        can drag.
+                    </p>
                 )}
             </div>
 
