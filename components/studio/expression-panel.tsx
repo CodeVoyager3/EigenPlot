@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Calculator, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { generateEquationsFromPrompt } from '@/app/dashboard/ai-plot-action';
 import { ExpressionRow } from '@/components/studio/expression-row';
@@ -62,9 +62,32 @@ export function ExpressionPanel({
         inputs.current.get(id)?.focus();
     }, [equations]);
 
+    // The list's height depends on how much the keypad (or the bar in its place) takes up
+    const footerRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const footer = footerRef.current;
+        const panel = footer?.closest<HTMLElement>('#expression-panel')?.parentElement;
+        if (!footer || !panel) return;
+        const measure = () => {
+            if (footer.offsetHeight) panel.style.setProperty('--footer', `${footer.offsetHeight}px`);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(footer);
+        return () => observer.disconnect();
+    }, []);
+
+    // Keep the whole active row in sight, including the message under a mistake
+    const listRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        if (activeId) inputs.current.get(activeId)?.scrollIntoView({ block: 'nearest' });
-    }, [activeId, keypadOpen]);
+        const list = listRef.current;
+        if (!activeId || !list) return;
+        const show = () => inputs.current.get(activeId)?.closest('li')?.scrollIntoView({ block: 'nearest' });
+        show();
+        const observer = new ResizeObserver(show);
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, [activeId, equations]);
 
     const letters = useMemo(() => {
         const found = new Set<string>();
@@ -184,7 +207,10 @@ export function ExpressionPanel({
 
     return (
         <section aria-label="Expressions" className="flex h-full min-h-0 flex-col bg-[#f7f9fc]">
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div
+                ref={listRef}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-lg:portrait:h-[max(56px,min(var(--list),100cqh-140px-var(--footer,50px)))] max-lg:portrait:flex-none"
+            >
                 <form
                     className={cn('border-b border-[#e5e8ef] bg-white p-3', keypadOpen && touch && 'hidden')}
                     onSubmit={(e) => {
@@ -319,22 +345,24 @@ export function ExpressionPanel({
                 )}
             </div>
 
-            {keypadOpen ? (
-                <Keypad onInsert={insert} onAction={act} onClose={() => setKeypadOpen(false)} />
-            ) : (
-                <div className="flex shrink-0 items-center justify-between border-t border-[#e5e8ef] bg-white px-1.5 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-                    <button type="button" onClick={toggleKeypad} className={button}>
-                        <Calculator className="size-[18px]" aria-hidden="true" />
-                        Keypad
-                    </button>
-                    {equations.length > 1 && (
-                        <button type="button" onClick={clearEquations} className={button}>
-                            <Trash2 className="size-[18px]" aria-hidden="true" />
-                            Clear all
+            <div ref={footerRef} className="shrink-0">
+                {keypadOpen ? (
+                    <Keypad onInsert={insert} onAction={act} onClose={() => setKeypadOpen(false)} />
+                ) : (
+                    <div className="flex shrink-0 items-center justify-between border-t border-[#e5e8ef] bg-white px-1.5 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+                        <button type="button" onClick={toggleKeypad} className={button}>
+                            <Calculator className="size-[18px]" aria-hidden="true" />
+                            Keypad
                         </button>
-                    )}
-                </div>
-            )}
+                        {equations.length > 1 && (
+                            <button type="button" onClick={clearEquations} className={button}>
+                                <Trash2 className="size-[18px]" aria-hidden="true" />
+                                Clear all
+                            </button>
+                        )}
+                    </div>
+                )}
+            </div>
         </section>
     );
 }
