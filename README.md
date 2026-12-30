@@ -34,6 +34,7 @@ Type `y = a*sin(b*x)`, or write "circle with radius 3 centered at (1, 2)". Eigen
 - [Troubleshooting](#troubleshooting)
 - [Work on the code](#work-on-the-code)
 - [Limits](#limits)
+- [License](#license)
 
 ## What you can draw
 
@@ -316,3 +317,9 @@ proxy.ts                    Sign-in check
 - Roots, peaks and crossings are searched for in the visible area. Two that sit very close together may show as one until you zoom in.
 - Polar curves that never repeat, such as spirals, are drawn for six turns.
 - If one graph is open in two places, the newest save of each equation wins.
+
+## License
+
+[MIT](LICENSE). You can use, change and share the code, including commercially, as long as you keep the copyright notice.
+
+The Supabase skills in `.claude/skills/` and the Inter font in `public/hero/` belong to their authors and keep their own licenses.
