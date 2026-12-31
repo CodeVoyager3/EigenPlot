@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { GraphThumbnail } from '@/components/graph/graph-thumbnail'
+import { SteppedHeart, SteppedSide } from '@/components/landing/stepped-art'
 import { entering, useScrollProgress } from '@/hooks/use-scroll-progress'
 import { colorForIndex } from '@/lib/graph-colors'
 import { encodeGraphState } from '@/lib/graph-share'
@@ -186,16 +187,18 @@ export function LiveExamples() {
         </div>
 
         <div ref={frameRef} className="mt-6 min-h-0 w-full flex-1">
-          <div className="rc-frame mx-auto grid h-full max-w-[1360px] overflow-hidden rounded-2xl border border-[#d5dbe6] bg-white max-md:grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,4fr)]">
-            <div className="flex flex-col gap-3 border-[#d5dbe6] bg-[#f7f9fc] p-5 max-md:order-last max-md:border-t md:gap-6 md:border-r md:p-8">
+          <div className="rc-frame mx-auto grid h-full max-w-[1360px] overflow-hidden rounded-[20px] border border-[#d5dbe6] bg-white max-md:grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,4fr)]">
+            <div className="rc-sky relative isolate flex flex-col gap-3 overflow-hidden p-5 max-md:order-last md:gap-6 md:p-8 md:pr-20">
+              <SteppedHeart className="absolute bottom-28 left-8 -z-10 hidden w-44 text-white/25 lg:pinned:[@media(min-height:800px)]:block" />
+              <SteppedSide className="absolute top-0 -right-px -z-10 h-[1152px] w-[72px] text-white max-md:hidden" />
               <div>
-                <h3 className="text-sm text-[#4b5563] pinned:max-md:sr-only">You describe</h3>
+                <h3 className="text-sm text-[#2f3b50] pinned:max-md:sr-only">You describe</h3>
                 <p className="mt-1 text-lg leading-snug font-medium text-balance md:text-xl">
                   “{example.words}”
                 </p>
               </div>
               <div>
-                <h3 className="text-sm text-[#4b5563] pinned:max-md:sr-only">EigenPlot draws</h3>
+                <h3 className="text-sm text-[#2f3b50] pinned:max-md:sr-only">EigenPlot draws</h3>
                 <ul className="mt-1.5 space-y-1.5">
                   {equations.map((e) => (
                     <li key={e.expression} className="flex items-center gap-2.5 font-mono text-[15px]">
@@ -221,7 +224,7 @@ export function LiveExamples() {
                   step={slider.step}
                   value={value}
                   onChange={(e) => setValues((v) => ({ ...v, [id]: Number(e.target.value) }))}
-                  className="h-10 w-full cursor-pointer accent-[#3b588c] md:h-11"
+                  className="h-10 w-full cursor-pointer accent-[#1f3a68] md:h-11"
                 />
               </label>
               <Link href={link} className="rc-action rc-action-dark mt-auto self-start">
