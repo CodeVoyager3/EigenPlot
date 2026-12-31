@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { SteppedEdge } from '@/components/landing/stepped-art'
 import { EigenMark } from '@/components/logo'
 
 const GROUPS = [
@@ -31,6 +32,7 @@ export default function FooterSection() {
     <footer className="rc-footer">
       <div className="rc-footer-bg" aria-hidden="true" />
       <div className="rc-footer-scrim" aria-hidden="true" />
+      <SteppedEdge className="absolute -top-px left-1/2 h-24 w-[2688px] max-w-none -translate-x-1/2 text-[#fbfaf7]" />
       <div className="rc-container relative z-10">
         <div className="grid gap-10 md:grid-cols-[2fr_3fr]">
           <div>

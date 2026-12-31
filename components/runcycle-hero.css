@@ -685,7 +685,7 @@
    ========================================================= */
 .rc-page {
   --rc-font: BlinkMacSystemFont, -apple-system, system-ui, "SF Pro Display", "Inter Display Web", sans-serif;
-  --rc-bg: #ffffff;
+  --rc-bg: #fbfaf7;
   --rc-surface: #f7f9fc;
   --rc-surface-blue: #eef4fc;
   --rc-ink: #0a0a0a;
@@ -732,7 +732,7 @@
   margin: 0 auto;
 }
 
-/* Crisp light/regular display headings with hero-blue gradient accent */
+/* Light display headings: one phrase in ink, the other faded */
 .rc-heading {
   font-size: clamp(34px, 4.2vw, 54px);
   line-height: 1.06;
@@ -743,10 +743,73 @@
 }
 
 .rc-heading-accent {
-  background: linear-gradient(90deg, var(--rc-sky-deep), var(--rc-sky));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #7b8494;
+}
+
+/* ---------- posters: stepped shapes on paper, sky and leaf ---------- */
+.rc-sky {
+  background: linear-gradient(162deg, #8fade0 0%, #b9cdec 46%, #f6d3b3 100%);
+}
+
+.rc-poster {
+  --pad: clamp(18px, 2vw, 24px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 20px;
+}
+
+.rc-poster-paper {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--rc-line);
+}
+
+.rc-poster-sky {
+  background: linear-gradient(162deg, #8fade0 0%, #b9cdec 46%, #f6d3b3 100%);
+}
+
+.rc-poster-leaf {
+  background: linear-gradient(180deg, #22332c, #3f5147);
+  color: #ffffff;
+}
+
+.rc-poster-title {
+  padding: var(--pad) var(--pad) 0;
+  font-size: clamp(24px, 2.5vw, 32px);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.rc-poster-art {
+  max-width: 290px;
+  height: auto;
+  margin: auto;
+  padding-block: 28px;
+}
+
+.rc-poster-bleed {
+  width: 100%;
+  height: auto;
+  margin-block: auto;
+  padding-block: 24px;
+}
+
+@media (max-width: 767px) {
+  .rc-poster-title {
+    font-size: 27px;
+  }
+
+  .rc-poster-art {
+    max-width: 230px;
+  }
+}
+
+.rc-poster-text {
+  padding: 0 var(--pad) var(--pad);
+  font-size: 16px;
+  line-height: 1.55;
 }
 
 .rc-sub {
@@ -877,20 +940,17 @@
     transform-origin: 50% 0;
     will-change: scale;
   }
+}
 
-  /* Staircase reveal: each column starts one step lower than the one before */
+/* Staircase reveal: each poster starts one step lower than the one before.
+   Not on sideways phones, where a poster is taller than the screen. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 500px) {
   .rc-stairs > * {
     --stair: 1;
     translate: 0 calc(var(--stair) * 56px * (1 - var(--p, 1)));
   }
 
-  @media (min-width: 640px) and (max-width: 1023px) {
-    .rc-stairs > :nth-child(2n) {
-      --stair: 2.5;
-    }
-  }
-
-  @media (min-width: 1024px) {
+  @media (min-width: 768px) {
     .rc-stairs > :nth-child(3n + 2) {
       --stair: 2.5;
     }
@@ -933,7 +993,7 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  padding: 88px 28px 44px;
+  padding: 188px 28px 44px;
   color: #ffffff;
   background: #1b2a47;
 }
@@ -953,8 +1013,8 @@
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(22, 34, 58, 0.72) 0%,
-    rgba(16, 26, 46, 0.84) 48%,
+    rgba(22, 34, 58, 0.1) 0%,
+    rgba(18, 29, 51, 0.82) 180px,
     rgba(10, 17, 32, 0.93) 100%
   );
 }
