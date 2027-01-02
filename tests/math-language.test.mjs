@@ -36,7 +36,7 @@ h.misses.forEach((m) => console.log('  ' + m));
 const extra = process.argv[2]; // optional JSONL from ml/train/generate_dataset.py
 if (extra) {
   const rows = fs.readFileSync(extra, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  const d = score(rows.map((r) => [r.input.replace('translate to eigenplot: ', ''), JSON.parse(r.target).equations]));
+  const d = score(rows.map((r) => [r.prompt, r.equations.length ? r.equations : null]));
   report('generated', d);
   if (process.argv.includes('-v')) d.misses.slice(0, 60).forEach((m) => console.log('  ' + m));
 }

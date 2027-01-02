@@ -12,26 +12,35 @@ This folder contains the complete pipeline to train, quantize and host it (~80 M
 
 ---
 
-## Step 1: Generate the Synthetic Training Dataset
+## Step 1: Train
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CodeVoyager3/EigenPlot/blob/main/ml/train/eigen_colab.ipynb)
+
+The notebook does everything on a free GPU: it makes the sentences, trains, runs the [exam](#compare-eigen-with-the-backup-model) and uploads the model to your Hugging Face account. To do it on your own computer:
 
 ```bash
-python ml/train/generate_dataset.py --count 4000 --out ml/train/dataset.jsonl
+python ml/train/generate_dataset.py --count 120000 --out ml/train/dataset.jsonl
+node ml/train/check_dataset.mjs ml/train/dataset.jsonl
+pip install torch transformers tokenizers onnx onnxruntime
+python ml/train/finetune_flan_t5.py --data ml/train/dataset.jsonl --out ml/artifacts/eigen
 ```
 
-## Step 2: Fine-Tune & Quantize to ONNX INT8 (Free Google Colab T4)
+## Step 2: Know the training data
 
-```bash
-pip install torch transformers datasets accelerate optimum[onnxruntime] onnxruntime
-python ml/train/finetune_flan_t5.py --data ml/train/dataset.jsonl --out ml/artifacts/flan-t5-eigenplot-onnx
-```
+[`generate_dataset.py`](train/generate_dataset.py) writes as many different sentences as you ask for. It starts from a meaning, such as a circle with a centre and an area, and picks one of many ways to say it.
 
-Upload `ml/artifacts/flan-t5-eigenplot-onnx` to a Hugging Face model repo (e.g. `your-username/flan-t5-eigenplot-onnx`).
+- **Eigen copies, the server calculates.** For "circle with circumference 8 pi" he writes `x**2 + y**2 = (8/2)**2`. [`eigen_text.py`](render-service/eigen_text.py) turns that into `x^2 + y^2 = 16`. Small models copy well and calculate badly.
+- **Powers are written `**`.** His alphabet has no `^`, so the earlier version turned `2^x` into `2x` without noticing.
+- **Some sentences have no answer**, such as "graph of sales last month", so he learns to say nothing.
+- **The exam stays out.** Sentences close to `tests/models.cases.mjs` are thrown away. Do not copy its sentences into the generator.
+
+`check_dataset.mjs` draws every answer with the real engine and compares it with the app's built-in translator.
 
 ## Step 3: Deploy to Render Free Tier
 
 1. Create a new **Web Service** on [Render](https://render.com) pointing to this repo with **Root Directory** set to `ml/render-service` (Docker runtime, Free plan).
 2. Set environment variables on Render:
-   - `MODEL_REPO=your-username/flan-t5-eigenplot-onnx`
+   - `MODEL_REPO=your-username/eigen`
    - `MODEL_API_KEY=<generate a random secret>`
 3. Copy your Render service URL (e.g. `https://eigenplot-math-translator.onrender.com`).
 

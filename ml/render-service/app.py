@@ -6,7 +6,7 @@ Peak memory usage is ~160-200 MB, comfortably under Render's 512 MB Free Tier ca
 
 Environment Variables:
   MODEL_REPO    - Hugging Face repo ID or local path containing the quantized ONNX model
-                  (e.g. "your-username/flan-t5-eigenplot-onnx")
+                  (e.g. "your-username/eigen")
   MODEL_API_KEY - Optional shared secret checked against `Authorization: Bearer <key>`
 """
 
@@ -25,6 +25,9 @@ from huggingface_hub import hf_hub_download
 from pydantic import BaseModel
 from tokenizers import Tokenizer
 
+from eigen_text import from_model, to_model
+
+# Models trained before eigen_text.py existed were given this prefix and answered with JSON
 PREFIX = "translate to eigenplot: "
 MODEL_REPO = os.getenv("MODEL_REPO", "")
 MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
@@ -35,6 +38,9 @@ state = {
     "decoder": None,
     "pad_id": 0,
     "eos_id": 1,
+    "format": 1,
+    # The tokens the model chooses from; None means all of them
+    "answer_tokens": None,
     "ready": False,
 }
 
@@ -79,6 +85,8 @@ async def lifespan(_app: FastAPI):
 
         state["pad_id"] = int(cfg.get("decoder_start_token_id", cfg.get("pad_token_id", 0)))
         state["eos_id"] = int(cfg.get("eos_token_id", 1))
+        state["format"] = int(cfg.get("eigen_format", 1))
+        state["answer_tokens"] = cfg.get("answer_tokens")
         state["tokenizer"] = Tokenizer.from_file(tok_path)
         state["encoder"] = make_session(enc_path)
         state["decoder"] = make_session(dec_path)
@@ -113,7 +121,7 @@ def greedy_generate(prompt: str, max_new_tokens: int = 128) -> str:
     decoder: ort.InferenceSession = state["decoder"]
     eos_id: int = state["eos_id"]
 
-    encoded = tokenizer.encode(PREFIX + prompt)
+    encoded = tokenizer.encode(prompt)
     ids = encoded.ids[:96]
     if not ids or ids[-1] != eos_id:
         ids = ids[:95] + [eos_id]
@@ -141,6 +149,8 @@ def greedy_generate(prompt: str, max_new_tokens: int = 128) -> str:
             },
         )
         next_token = int(np.argmax(logits[0, -1]))
+        if state["answer_tokens"]:
+            next_token = state["answer_tokens"][next_token]
         if next_token == eos_id:
             break
         generated.append(next_token)
@@ -279,8 +289,17 @@ def translate(
         )
 
     t0 = time.perf_counter()
-    raw = greedy_generate(prompt)
+    modern = state["format"] >= 2
+    raw = greedy_generate(to_model(prompt) if modern else PREFIX + prompt)
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    if modern:
+        answers = from_model(raw)
+        eqs = [eq for eq in answers if is_valid_equation(eq)]
+        # One broken equation means the sentence was not understood, so none are shown
+        if not eqs or len(eqs) < len(answers):
+            return TranslateResponse(equations=[], summary="Could not derive a valid equation.", latency_ms=latency_ms, rejected=True)
+        return TranslateResponse(equations=eqs, summary="Drawn by Eigen.", latency_ms=latency_ms)
 
     try:
         eqs, summary = parse_model_output(raw)
