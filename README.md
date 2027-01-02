@@ -275,6 +275,7 @@ When saving fails, the message shows a code. The server log (on Vercel: **Logs**
 | `npm run build` | Build for production |
 | `npm test` | Test typed math, share links, connection strings, the status check and sentence accuracy |
 | `npm run lint` | Check code style |
+| `node --env-file=.env scripts/compare-models.mjs` | [Compare Eigen with the backup model](ml/README.md#compare-eigen-with-the-backup-model) |
 | `./engine/test.sh` | Test the C++ engine with memory checks |
 | `./engine/test.sh fuzz 60` | Feed the engine random input for 60 seconds (needs clang) |
 
@@ -308,6 +309,7 @@ hooks/
   use-autosave.ts           Saving
 lib/
   math-language.ts          Words to equations
+  ai-models.ts              Eigen and the backup model
   expression.ts             Notation clean-up, sliders, error messages
   graph-engine.ts           Picks WebAssembly or mathjs
   graph-renderer.ts         Grid and curves on canvas

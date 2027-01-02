@@ -42,6 +42,18 @@ EIGENPLOT_MODEL_URL="https://eigenplot-math-translator.onrender.com"
 EIGENPLOT_MODEL_API_KEY="<same secret as Render>"
 ```
 
+## Compare Eigen with the backup model
+
+```bash
+node --env-file=.env scripts/compare-models.mjs
+```
+
+This asks Eigen and Groq the same 58 sentences from [`tests/models.cases.mjs`](../tests/models.cases.mjs) and checks which graphs are right. The built-in translator cannot read any of them, so they are the kind of sentence that really reaches a model. They are not in the training data. Keep it that way, or the score stops meaning anything.
+
+It reports right answers, wrong graphs, missing answers and answer times for each model, and for both together as the app uses them. A wrong graph is worse than no answer, because nobody is told about it.
+
+With only one of the two set up, only that one is tested. To test a copy on another host, set `EIGENPLOT_MODEL_URL` to its address.
+
 ## Step 5 (Optional): Supabase Prompt Cache
 
 The app does not use this cache yet; the script is a starting point.
