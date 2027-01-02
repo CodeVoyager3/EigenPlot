@@ -1,12 +1,14 @@
-# EigenPlot Small Math Translator (`Flan-T5-Small` ONNX INT8 → Render Free Tier)
+# Eigen
 
-This folder contains the complete pipeline to train, quantize, and host a tiny (~80 MB) English-to-EigenPlot math equation model on **Render Free Tier (512 MB RAM)**.
+**Eigen** is EigenPlot's own small language model. It turns English sentences into equations. It is `google/flan-t5-small`, fine-tuned on sentences generated for this project.
+
+This folder contains the complete pipeline to train, quantize and host it (~80 MB, ONNX INT8) on **Render Free Tier (512 MB RAM)**.
 
 ## Architecture
 
 1. **Built-in translator (`lib/math-language.ts`)**: runs in the browser and answers most prompts without a network call. The model below is asked only when it is not sure.
-2. **Self-hosted small model (`EIGENPLOT_MODEL_URL`)**: `google/flan-t5-small`, fine-tuned and quantized to **ONNX INT8 (~80 MB weights, ~180 MB RAM)**, running on Render's free plan with FastAPI and `onnxruntime`.
-3. **Groq (`GROQ_API_KEY`)**: asked as well when the small model has not answered within 0.9 s, for example while Render is waking up.
+2. **Eigen (`EIGENPLOT_MODEL_URL`)**: fine-tuned and quantized to **ONNX INT8 (~80 MB weights, ~180 MB RAM)**, running on Render's free plan with FastAPI and `onnxruntime`.
+3. **Groq (`GROQ_API_KEY`)**: asked as well when Eigen has not answered within 0.9 s, for example while Render is waking up.
 
 ---
 

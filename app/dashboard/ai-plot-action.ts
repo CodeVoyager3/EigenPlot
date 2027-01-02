@@ -59,7 +59,8 @@ function clean(data: { equations?: unknown; summary?: unknown }): AIPlotResult |
     return { equations, summary: summary || `Plotted ${equations.join(', ')}.` };
 }
 
-async function askOwnModel(prompt: string, signal: AbortSignal): Promise<AIPlotResult | null> {
+/** Eigen is EigenPlot's own fine-tuned model; see ml/README.md. */
+async function askEigen(prompt: string, signal: AbortSignal): Promise<AIPlotResult | null> {
     const baseUrl = process.env.EIGENPLOT_MODEL_URL?.trim().replace(/\/+$/, '');
     if (!baseUrl) return null;
     const token = process.env.EIGENPLOT_MODEL_API_KEY?.trim();
@@ -101,12 +102,12 @@ async function askGroq(prompt: string, signal: AbortSignal): Promise<AIPlotResul
     return content ? clean(JSON.parse(content)) : null;
 }
 
-/** How long the self-hosted model gets on its own before Groq is asked as well. */
+/** How long Eigen gets on its own before Groq is asked as well. */
 const HEAD_START_MS = 900;
 const DEADLINE_MS = 6000;
 
 /**
- * First usable answer wins. The self-hosted model sleeps on a free tier and can take
+ * First usable answer wins. Eigen sleeps on a free tier and can take
  * many seconds to wake, so it is raced rather than waited for.
  */
 function askModels(prompt: string): Promise<AIPlotResult | null> {
@@ -139,7 +140,7 @@ function askModels(prompt: string): Promise<AIPlotResult | null> {
         };
         const headStart = setTimeout(startGroq, process.env.EIGENPLOT_MODEL_URL ? HEAD_START_MS : 0);
         const deadline = setTimeout(() => finish(null), DEADLINE_MS);
-        settle(askOwnModel(prompt, signal), startGroq);
+        settle(askEigen(prompt, signal), startGroq);
     });
 }
 

@@ -1,0 +1,57 @@
+name: status
+
+# Feeds the history on /status. Vercel's free plan runs scheduled jobs only once a day,
+# and a check from outside also notices when the site itself is gone.
+on:
+  schedule:
+    - cron: '4-59/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: status
+
+jobs:
+  check:
+    if: github.repository == 'CodeVoyager3/EigenPlot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      HISTORY: ${{ github.workspace }}/history.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Get the history so far
+        run: |
+          if git ls-remote --exit-code origin refs/tags/status-data; then
+            git fetch --depth 1 origin refs/tags/status-data
+            git show FETCH_HEAD:history.json > "$HISTORY"
+          elif [ $? -ne 2 ]; then
+            exit 1 # GitHub did not answer; only exit code 2 means "no history yet"
+          fi
+      - name: Check every service
+        id: check
+        run: node scripts/check-status.mjs "$HISTORY"
+      # One file in one commit behind a tag. A branch would make Vercel build on every check.
+      - name: Save the history
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          blob=$(git hash-object -w "$HISTORY")
+          tree=$(printf '100644 blob %s\thistory.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "Status history")
+          git push --force origin "$commit:refs/tags/status-data"
+      # A failed run is something GitHub can send an email about
+      - name: Report a new problem
+        if: steps.check.outputs.new_problem != ''
+        env:
+          PROBLEM: ${{ steps.check.outputs.new_problem }}
+        run: |
+          echo "::error::Not answering: $PROBLEM. See https://eigenplot.vercel.app/status"
+          exit 1

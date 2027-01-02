@@ -16,6 +16,7 @@ const GROUPS = [
     links: [
       { title: 'Live examples', href: '#examples' },
       { title: 'Features', href: '#features' },
+      { title: 'Status', href: '/status' },
     ],
   },
   {
