@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "npm run test:expression && npm run test:language",
-    "test:expression": "node --no-warnings --test tests/expression.test.mjs tests/database-url.test.mjs tests/share.test.mjs tests/stepped.test.mjs",
+    "test:expression": "node --no-warnings --test tests/expression.test.mjs tests/database-url.test.mjs tests/share.test.mjs tests/stepped.test.mjs tests/status.test.mjs tests/models.test.mjs",
     "test:language": "node --no-warnings tests/math-language.test.mjs"
   },
   "dependencies": {

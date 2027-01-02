@@ -93,7 +93,7 @@ Drawing happens entirely in the browser. The server is only needed for prompts t
 flowchart LR
   A["Your words"] --> B{"Is every number<br/>and word understood?"}
   B -- "Yes" --> E["Equation"]
-  B -- "No" --> C["Ask our own model"]
+  B -- "No" --> C["Ask Eigen, our own model"]
   C -- "No answer in 0.9 s" --> D["Ask Groq too"]
   C --> F{"First usable<br/>answer"}
   D --> F
@@ -102,7 +102,7 @@ flowchart LR
 
 [`lib/math-language.ts`](lib/math-language.ts) matches a sentence against known shapes and reads their numbers. It is deliberately strict. If a number or a meaningful word is left over, it does not guess, because a confident wrong graph is worse than a slower right one.
 
-Only then does the server action [`ai-plot-action.ts`](app/dashboard/ai-plot-action.ts) ask a language model. The self-hosted one gets a 0.9 second head start, and after that Groq is asked as well. Answers must pass a syntax check, repeated prompts come from memory, and the search stops after 6 seconds. If both models fail, a recognized shape is still drawn, with a note naming the words that were ignored.
+Only then does the server action [`ai-plot-action.ts`](app/dashboard/ai-plot-action.ts) ask a language model. **Eigen**, EigenPlot's own fine-tuned model, gets a 0.9 second head start, and after that Groq is asked as well. Answers must pass a syntax check, repeated prompts come from memory, and the search stops after 6 seconds. If both models fail, a recognized shape is still drawn, with a note naming the words that were ignored.
 
 ### 2. Equations become bytecode
 
@@ -197,7 +197,7 @@ CLERK_SECRET_KEY="sk_test_..."
 | `DIRECT_URL` | For Prisma commands | Connection used by `prisma db push`. Falls back to `DATABASE_URL` |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Yes | Accounts |
 | `GROQ_API_KEY`, `GROQ_MODEL` | No | Language model for prompts the browser cannot read |
-| `EIGENPLOT_MODEL_URL`, `EIGENPLOT_MODEL_API_KEY` | No | Your own copy of the [small model](ml/README.md) |
+| `EIGENPLOT_MODEL_URL`, `EIGENPLOT_MODEL_API_KEY` | No | Your own copy of [Eigen](ml/README.md) |
 | `NEXT_PUBLIC_SITE_URL` | No | Site address for link previews. Vercel sets this by itself |
 
 Never commit `.env`. Git already ignores it.
@@ -237,6 +237,19 @@ If you add a table later, enable row level security on it as the script does.
 > [!NOTE]
 > Supabase pauses free projects after about a week of low activity. Saving then fails with `P1001` until you resume the project in its dashboard.
 
+### Status page
+
+[`/status`](https://eigenplot.vercel.app/status) shows everyone whether the website, saved graphs, accounts, Eigen and the backup model are working, with the last 30 days and recent problems.
+
+- **Live state:** [`/api/status`](lib/status-checks.ts) asks each service when somebody looks. Services that are not set up are left out.
+- **History:** [a GitHub workflow](.github/workflows/status.yml) checks the public site about every 10 minutes and keeps the results in one file behind the `status-data` Git tag. They are not in the database, because then an outage of the database could not be recorded.
+- **Eigen** sleeps after 15 idle minutes on Render's free plan. That is shown as asleep, not as a fault. It is checked once an hour, because every check wakes it and uses some of the plan's monthly hours.
+
+A new problem makes that workflow run fail, so GitHub can email you about it. To get the first results at once, open **Actions → status → Run workflow**. In your own copy, change the addresses in `status.yml`, `scripts/check-status.mjs` and `lib/status-checks.ts`.
+
+> [!NOTE]
+> GitHub may start scheduled runs late, and turns them off after 60 days without activity in the repository. The **Actions** tab turns them back on.
+
 ## Troubleshooting
 
 When saving fails, the message shows a code. The server log (on Vercel: **Logs**) names the likely fix.
@@ -260,8 +273,9 @@ When saving fails, the message shows a code. The server log (on Vercel: **Logs**
 | --- | --- |
 | `npm run dev` | Start the development server |
 | `npm run build` | Build for production |
-| `npm test` | Test typed math, share links, connection strings and sentence accuracy |
+| `npm test` | Test typed math, share links, connection strings, the status check and sentence accuracy |
 | `npm run lint` | Check code style |
+| `node --env-file=.env scripts/compare-models.mjs` | [Compare Eigen with the backup model](ml/README.md#compare-eigen-with-the-backup-model) |
 | `./engine/test.sh` | Test the C++ engine with memory checks |
 | `./engine/test.sh fuzz 60` | Feed the engine random input for 60 seconds (needs clang) |
 
@@ -285,6 +299,7 @@ app/
   calculator/               Calculator, no account needed
   dashboard/                My graphs, one graph, and their server actions
   api/projects/[id]/state/  Save route
+  status/, api/status/      Status page and its live checks
 components/
   studio/                   Calculator screen: equations, keypad, sliders, save status
   graph/                    Canvas and thumbnails
@@ -294,21 +309,23 @@ hooks/
   use-autosave.ts           Saving
 lib/
   math-language.ts          Words to equations
+  ai-models.ts              Eigen and the backup model
   expression.ts             Notation clean-up, sliders, error messages
   graph-engine.ts           Picks WebAssembly or mathjs
   graph-renderer.ts         Grid and curves on canvas
   graph-share.ts            Share links
   wasm/                     Compiled engine
 engine/                     C++ source and tests
-ml/                         Training and hosting for the small language model
+ml/                         Training and hosting for Eigen, the language model
 prisma/                     Database schema and Supabase script
+scripts/check-status.mjs    Regular check behind the status history
 tests/                      Tests run by npm test
 proxy.ts                    Sign-in check
 ```
 
-### The small language model
+### Eigen, the language model
 
-[`ml/`](ml/README.md) trains and hosts a Flan-T5-Small model of about 80 MB that fits Render's free plan. It is optional. `ml/supabase/prompt_cache.sql` defines a prompt cache that the app does not use yet.
+[`ml/`](ml/README.md) trains and hosts Eigen, a fine-tuned Flan-T5-Small of about 80 MB that fits Render's free plan. It is optional. `ml/supabase/prompt_cache.sql` defines a prompt cache that the app does not use yet.
 
 ## Limits
 

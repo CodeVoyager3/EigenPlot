@@ -41,6 +41,11 @@ jobs:
       - run: node engine/tests/wasm_smoke.mjs
       - name: Typed maths and sentence translation
         run: npm test
+      - name: Eigen's training data
+        run: |
+          python3 ml/train/test_eigen.py
+          python3 ml/train/generate_dataset.py --count 20000 --out ml/train/dataset.jsonl
+          node --no-warnings ml/train/check_dataset.mjs ml/train/dataset.jsonl 5
       - uses: actions/upload-artifact@v4
         with:
           name: eigenplot-wasm
